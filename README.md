@@ -35,6 +35,12 @@ Uygulama yalnızca yerel bilgisayardan erişilebilir.
 
 Cihaz kaydolduğunda servis formu açılır ve yeni cihaz seçili gelir. Bir modelde aynı seri numarasını ikinci kez kaydetmek yerine mevcut cihazı seç. Bu ekran mevcut veritabanı şemasıyla çalışır.
 
+### Yedek parça kataloğu ve stok
+
+Ana ekrandaki **Yedek parça kataloğu ve stok** bağlantısını aç. Katalogda parçanın modeli, tedarikçisi, stok adedi, alış ve satış fiyatı görünür. **Yeni parça** formunda mevcut model ve tedarikçiyi seçerek yeni parça kaydedebilirsin. Başlangıç stoku sıfır olabilir; parça ancak stok eklenince uyumlu servis kayıtlarında seçilebilir.
+
+Mevcut bir parçanın satırında **Eklenecek adet** alanına gelen miktarı yaz ve **Stok ekle**'ye bas. Bu miktar eldeki stoka eklenir. Ekranı açtığından beri stok değişmişse önce güncel adet gösterilir, ardından girişi yeniden gönderebilirsin.
+
 ### Kullanılan parçalar
 
 Servis detayında yalnızca cihaz modeliyle uyumlu ve stokta bulunan parçalar seçilebilir. Adedi yazıp **Parçayı ekle**'ye basınca satış fiyatı servis satırına kaydedilir ve PostgreSQL stoktan düşer. Yanlış bir satırı **Kaldır** ile silebilirsin; adet stoka geri döner. Fatura oluşturulduktan veya cihaz teslim edildikten sonra parça satırları değiştirilemez.
