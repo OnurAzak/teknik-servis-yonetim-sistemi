@@ -2,9 +2,22 @@
 
 BSM 211 Veritabanı Yönetim Sistemleri dersi projesi. Veritabanı PostgreSQL üzerinde oluşturulur; uygulama bu şemayı ve saklı yordamları kullanır. Bu depoda veritabanı, örnek veriler ve SQL doğrulama dosyası bulunur.
 
-## Kurulum
+## Yerel geliştirme (Linux)
 
-PostgreSQL **19.0** ve `psql` ile doğrulandı. Komutları bağlantı yetkisi olan PostgreSQL kullanıcısıyla, repo dizininde çalıştırın. `postgres` yerine gerekiyorsa kendi kullanıcı adınızı yazın.
+PostgreSQL 18 veya 19 gerektirir. Repo dizininde, normal Linux kullanıcısıyla:
+
+```sh
+bash scripts/yerel-db.sh baslat
+bash scripts/yerel-db.sh test
+```
+
+`baslat`, kullanıcı dizini altında projeye ait PostgreSQL sunucusunu ve örnek verili `teknik_servis_demo` veritabanını hazırlar. Sunucu yalnızca yerel soketten dinler. Komutu tekrar çalıştırmak mevcut demo verisini korur. İlk kurulumdaki bağlantı komutu terminalde gösterilir.
+
+`test`, her çalıştırmada şemayı geçici bir veritabanına kurar, SQL testlerini çalıştırır ve o veritabanını kaldırır. Demo verisi testlerden etkilenmez. Sunucuyu kapatmak için `bash scripts/yerel-db.sh dur` çalıştırın.
+
+## Başka bir PostgreSQL sunucusuna kurulum
+
+PostgreSQL **18.7** ve **19.0** ile doğrulandı. Komutları bağlantı yetkisi olan PostgreSQL kullanıcısıyla, repo dizininde çalıştırın. `postgres` yerine gerekiyorsa kendi kullanıcı adınızı yazın.
 
 ```sh
 createdb -U postgres teknik_servis_demo
