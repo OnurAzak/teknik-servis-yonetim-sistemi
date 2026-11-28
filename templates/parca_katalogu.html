@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yedek parça kataloğu · Teknik Servis</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='servis.css') }}">
+</head>
+<body>
+<main>
+  <p><a href="{{ url_for('anasayfa') }}">← Servis kayıtlarına dön</a></p>
+  <h1>Yedek parça kataloğu ve stok</h1>
+  <section aria-labelledby="katalog">
+    <h2 id="katalog">Parça listesi</h2>
+    {% for mesaj in get_flashed_messages(category_filter=['katalog']) %}
+      <p role="status">{{ mesaj }}</p>
+    {% endfor %}
+    {% if islem == 'stok_ekle' and hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
+    {% if parcalar %}
+      <div class="tablo">
+        <table aria-label="Yedek parçalar">
+          <thead>
+            <tr>
+              <th>Parça</th><th>Model</th><th>Tedarikçi</th><th>Stok</th>
+              <th>Alış fiyatı</th><th>Satış fiyatı</th><th>Stok girişi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for parca in parcalar %}
+              <tr>
+                <th scope="row">{{ parca.parca_adi }}</th>
+                <td>{{ parca.model_adi }}</td><td>{{ parca.tedarikci }}</td>
+                <td>{{ parca.stok_adedi }}</td>
+                <td>{{ parca.alis_fiyati | para }}</td><td>{{ parca.satis_fiyati | para }}</td>
+                <td>
+                  {% if parca.stok_adedi < azami_stok %}
+                    <form method="post" action="{{ url_for('parca_katalogu', _anchor='katalog') }}">
+                      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                      <input type="hidden" name="islem" value="stok_ekle">
+                      <input type="hidden" name="parca_id" value="{{ parca.parca_id }}">
+                      <input type="hidden" name="gorunen_stok" value="{{ parca.stok_adedi }}">
+                      <label for="adet-{{ loop.index }}">Eklenecek adet</label>
+                      <input name="adet" id="adet-{{ loop.index }}" type="number"
+                             min="1" max="{{ azami_stok - parca.stok_adedi }}" required>
+                      <button aria-label="{{ parca.parca_adi }} için stok ekle">Stok ekle</button>
+                    </form>
+                  {% else %}
+                    Stok sınırına ulaşıldı.
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>Katalogda henüz parça yok.</p>
+    {% endif %}
+  </section>
+  <section aria-labelledby="yeni-parca">
+    <h2 id="yeni-parca">Yeni parça</h2>
+    {% if islem == 'yeni_parca' and hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
+    <form method="post" action="{{ url_for('parca_katalogu', _anchor='yeni-parca') }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <input type="hidden" name="islem" value="yeni_parca">
+      <input type="hidden" name="parca_istegi" value="{{ parca_istegi }}">
+      <p><label for="parca_adi">Parça adı</label>
+        <input id="parca_adi" name="parca_adi" maxlength="120" value="{{ form.get('parca_adi', '') }}" required></p>
+      <div class="form-grid">
+        {% for alan, etiket, secenekler in secim_listeleri %}
+          <p><label for="{{ alan }}">{{ etiket }}</label>
+            <select id="{{ alan }}" name="{{ alan }}" required>
+              <option value="">Seç</option>
+              {% for secenek in secenekler %}
+                <option value="{{ secenek.id }}" {% if form.get(alan) == secenek.id %}selected{% endif %}>{{ secenek.label }}</option>
+              {% endfor %}
+            </select></p>
+        {% endfor %}
+        <p><label for="baslangic">Başlangıç stoku</label>
+          <input id="baslangic" name="baslangic" type="number" min="0" max="{{ azami_stok }}"
+                 value="{{ form.get('baslangic', '0') }}" required></p>
+      </div>
+      <div class="form-grid">
+        {% for alan, etiket in (('alis', 'Alış fiyatı (TL)'), ('satis', 'Satış fiyatı (TL)')) %}
+          <p><label for="{{ alan }}">{{ etiket }}</label>
+            <input id="{{ alan }}" name="{{ alan }}" inputmode="decimal" maxlength="11"
+                   value="{{ form.get(alan, '') }}" required></p>
+        {% endfor %}
+      </div>
+      <button>Parçayı kaydet</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

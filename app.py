@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import psycopg
-from flask import Flask, abort, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from psycopg.rows import dict_row
 
 app = Flask(__name__)
@@ -62,6 +62,23 @@ CIHAZ_TURU_SQL = """
     FROM public."CihazTuru"
     ORDER BY tur_adi, tur_id
 """
+
+TEDARIKCI_SQL = """
+    SELECT tedarikci_id AS id, firma_id AS label
+    FROM public."Tedarikci"
+    ORDER BY firma_id, tedarikci_id
+"""
+
+PARCA_KATALOGU_SQL = """
+    SELECT p.parca_id, p.parca_adi, p.stok_adedi, p.alis_fiyati, p.satis_fiyati,
+           m.model_adi, t.firma_id AS tedarikci
+    FROM public."YedekParça" p
+    JOIN public."Model" m ON m.model_id = p.model_id
+    JOIN public."Tedarikci" t ON t.tedarikci_id = p."tedarikçi_id"
+    ORDER BY m.model_adi, p.parca_adi, p.parca_id
+"""
+
+AZAMI_STOK = 2_147_483_647  # PostgreSQL integer alanının üst sınırı.
 
 STAFF_SQL = """
     SELECT p.kisi_id AS id, k."AD" || ' ' || k."Soyad" AS label
@@ -352,6 +369,99 @@ def kabul():
         cihaz_secimleri=(
             ("musteri", "Müşteri", musteriler), ("model", "Model", modeller), ("tur", "Cihaz türü", turler),
         ),
+    ), durum
+
+
+def stok_adedi(metin):
+    if re.fullmatch(r"[0-9]{1,10}", metin):
+        adet = int(metin)
+        if adet <= AZAMI_STOK:
+            return adet
+    return None
+
+
+def katalog_parcasi_kaydet(form, istek):
+    ad = form.get("parca_adi", "").strip()
+    model = form.get("model", "")
+    tedarikci = form.get("tedarikci", "")
+    baslangic = stok_adedi(form.get("baslangic", "").strip())
+    fiyatlar = [form.get(alan, "").strip().replace(",", ".") for alan in ("alis", "satis")]
+
+    if not (1 <= len(ad) <= 120 and 1 <= len(model) <= 120 and 1 <= len(tedarikci) <= 120):
+        return "Parça adını yaz, model ve tedarikçiyi seç.", 400
+    if baslangic is None:
+        return "Başlangıç stoku sıfır veya pozitif bir tam sayı olmalı.", 400
+    if any(not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?", fiyat) for fiyat in fiyatlar):
+        return "Alış ve satış fiyatlarını en fazla iki ondalık basamakla yaz.", 400
+    if not re.fullmatch(r"[0-9a-f]{32}", istek):
+        return "Sayfayı yenileyip parça formunu tekrar doldur.", 400
+
+    try:
+        with baglan() as conn:
+            conn.execute(
+                'INSERT INTO public."YedekParça" '
+                '(parca_id, "tedarikçi_id", model_id, parca_adi, stok_adedi, alis_fiyati, satis_fiyati) '
+                'VALUES (%s, %s, %s, %s, %s, %s, %s)',
+                (f"PRC-{istek}", tedarikci, model, ad, baslangic, *map(Decimal, fiyatlar)),
+            )
+    except psycopg.errors.UniqueViolation:
+        return "Bu parça formu daha önce kaydedildi. Kataloğu kontrol et.", 409
+    except psycopg.errors.ForeignKeyViolation:
+        return "Seçilen model veya tedarikçi bulunamadı. Seçimleri yenile.", 400
+    return None, 200
+
+
+def stok_ekle(form):
+    parca = form.get("parca_id", "")
+    gorunen_stok = stok_adedi(form.get("gorunen_stok", ""))
+    adet = stok_adedi(form.get("adet", "").strip())
+    if not 1 <= len(parca) <= 120 or gorunen_stok is None or adet is None or adet == 0:
+        return "Stok girişi için pozitif bir tam sayı yaz.", 400
+    if gorunen_stok + adet > AZAMI_STOK:
+        return "Yeni stok adedi desteklenen üst sınırı aşıyor.", 400
+
+    # Eski ekrandan gönderilen bir giriş stok değişmişse tekrar uygulanmaz.
+    with baglan() as conn:
+        sonuc = conn.execute(
+            'UPDATE public."YedekParça" SET stok_adedi = stok_adedi + %s '
+            'WHERE parca_id = %s AND stok_adedi = %s',
+            (adet, parca, gorunen_stok),
+        )
+        if sonuc.rowcount == 0:
+            return "Stok değişti veya parça artık bulunamıyor. Güncel adedi kontrol edip tekrar dene.", 409
+    return None, 200
+
+
+@app.route("/parcalar", methods=["GET", "POST"])
+def parca_katalogu():
+    islem = request.form.get("islem")
+    istek = request.form.get("parca_istegi", "")
+    hata, durum = None, 200
+    try:
+        if request.method == "POST":
+            if any("\0" in deger for _, deger in request.form.items(multi=True)):
+                abort(400)
+            if islem == "yeni_parca":
+                hata, durum = katalog_parcasi_kaydet(request.form, istek)
+            elif islem == "stok_ekle":
+                hata, durum = stok_ekle(request.form)
+            else:
+                abort(400)
+            if hata is None:
+                flash("Yeni parça kataloğa eklendi." if islem == "yeni_parca" else "Stok girişi kaydedildi.", "katalog")
+                return redirect(url_for("parca_katalogu", _anchor="katalog"), code=303)
+        with baglan() as conn:
+            parcalar = conn.execute(PARCA_KATALOGU_SQL).fetchall()
+            modeller = conn.execute(MODEL_SQL).fetchall()
+            tedarikciler = conn.execute(TEDARIKCI_SQL).fetchall()
+    except psycopg.OperationalError:
+        return DB_YOK, 503
+
+    return render_template(
+        "parca_katalogu.html", parcalar=parcalar, hata=hata, islem=islem, azami_stok=AZAMI_STOK,
+        form=request.form if islem == "yeni_parca" else {},
+        parca_istegi=istek if re.fullmatch(r"[0-9a-f]{32}", istek) else uuid4().hex,
+        secim_listeleri=(("model", "Model", modeller), ("tedarikci", "Tedarikçi", tedarikciler)),
     ), durum
 
 
