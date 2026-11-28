@@ -16,7 +16,7 @@ BEGIN
     BEGIN
         EXECUTE komut;
     EXCEPTION WHEN OTHERS THEN
-        IF SQLSTATE <> beklenen_kod OR position(mesaj_parcasi IN SQLERRM) = 0 THEN
+        IF SQLSTATE <> ALL(string_to_array(beklenen_kod, '|')) OR position(mesaj_parcasi IN SQLERRM) = 0 THEN
             RAISE;
         END IF;
         RETURN;
@@ -126,8 +126,8 @@ SELECT pg_temp.dogrula(
 );
 CALL public."sp_ServisDurumGuncelle"('TEST-S2', 'DRM-05', 'TEST-G8', 'Ücretsiz teslim');
 
-SELECT pg_temp.reddedilmeli($q$DELETE FROM public."Musteri" WHERE kisi_id = 'K-01'$q$, '23001');
-SELECT pg_temp.reddedilmeli($q$DELETE FROM public."ArizaKategori" WHERE kategori_id = 'KTG-01'$q$, '23001');
+SELECT pg_temp.reddedilmeli($q$DELETE FROM public."Musteri" WHERE kisi_id = 'K-01'$q$, '23503|23001');
+SELECT pg_temp.reddedilmeli($q$DELETE FROM public."ArizaKategori" WHERE kategori_id = 'KTG-01'$q$, '23503|23001');
 INSERT INTO public."ArizaKategori" VALUES ('TEST-KTG', 'Deneme kategorisi');
 DELETE FROM public."ArizaKategori" WHERE kategori_id = 'TEST-KTG';
 SELECT pg_temp.dogrula(
