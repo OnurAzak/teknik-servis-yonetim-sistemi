@@ -29,6 +29,12 @@ Tarayıcıda [http://127.0.0.1:8000](http://127.0.0.1:8000) adresini aç. Örnek
 
 Uygulama yalnızca yerel bilgisayardan erişilebilir.
 
+### Kullanılan parçalar
+
+Servis detayında yalnızca cihaz modeliyle uyumlu ve stokta bulunan parçalar seçilebilir. Adedi yazıp **Parçayı ekle**'ye basınca satış fiyatı servis satırına kaydedilir ve PostgreSQL stoktan düşer. Yanlış bir satırı **Kaldır** ile silebilirsin; adet stoka geri döner. Fatura oluşturulduktan veya cihaz teslim edildikten sonra parça satırları değiştirilemez.
+
+Örnek veride denemek için **iPhone 14 Pro** cihazına yeni bir servis kaydı aç. Örnek `SRV-01` kaydı zaten faturalandığı için parça eklemeye kapalıdır.
+
 ### Fatura ve tahsilat
 
 Servis detayında kayıt **Onarıldı** durumuna geldiğinde **Fatura oluştur** düğmesi açılır. PostgreSQL, işçilik ve kayıtlı yedek parça toplamından faturayı hesaplar. Mevcut kurala göre garantili cihaz için tutar sıfır olur ve **Ücret Yok** durumu gösterilir.
