@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Servis kayıtları · Teknik Servis</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='servis.css') }}">
+</head>
+<body>
+<main>
+  <h1>Teknik Servis</h1>
+  <section aria-labelledby="kayitlar">
+    <h2 id="kayitlar">Servis kayıtları</h2>
+    <form method="get" action="{{ url_for('anasayfa') }}">
+      <label for="q">Servis no, müşteri, cihaz, durum veya arıza açıklaması</label>
+      <input id="q" name="q" value="{{ arama }}" maxlength="120">
+      <div class="actions"><button>Ara</button>{% if arama %}<a href="{{ url_for('anasayfa') }}">Aramayı temizle</a>{% endif %}</div>
+    </form>
+    {% if kayitlar %}
+      <div class="tablo">
+        <table aria-label="Servis kayıtları">
+          <thead><tr><th>Servis no</th><th>Müşteri</th><th>Cihaz</th><th>Arıza</th><th>Durum</th><th>Giriş</th></tr></thead>
+          <tbody>
+            {% for k in kayitlar %}
+              <tr><td><a href="{{ url_for('servis_detayi', servis_id=k.servis_id, q=arama or none) }}">{{ k.servis_id }}</a></td><td>{{ k.musteri }}</td><td>{{ k.model_adi }} · {{ k.seri_no }}</td>
+              <td>{{ k.ariza_aciklamasi }}</td><td>{{ k.durum_adi }}</td><td>{{ k.giris_tarihi.strftime('%d.%m.%Y %H:%M') }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if kayitlar|length == 100 %}<p>En yeni 100 sonuç gösteriliyor.</p>{% endif %}
+    {% else %}
+      <p>Gösterilecek servis kaydı bulunamadı.</p>
+    {% endif %}
+  </section>
+  <section aria-labelledby="yeni">
+    <h2 id="yeni">Yeni servis kaydı</h2>
+    {% if hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
+    <form method="post" action="{{ url_for('anasayfa', q=arama) }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <div class="form-grid">
+        {% for ad, etiket, secenekler in secim_listeleri %}
+          <div>
+            <label for="{{ ad }}">{{ etiket }}</label>
+            <select id="{{ ad }}" name="{{ ad }}" required>
+              <option value="">Seç</option>
+              {% for secenek in secenekler %}
+                <option value="{{ secenek.id }}" {% if form.get(ad) == secenek.id %}selected{% endif %}>{{ secenek.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        {% endfor %}
+      </div>
+      <p><label for="ariza">Arıza açıklaması</label>
+        <textarea id="ariza" name="ariza" rows="3" maxlength="500" required>{{ form.get('ariza', '') }}</textarea></p>
+      <p><label for="iscilik">İşçilik tutarı (TL)</label>
+        <input id="iscilik" name="iscilik" inputmode="decimal" maxlength="11" value="{{ form.get('iscilik', '0') }}"></p>
+      <button>Servis kaydı aç</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

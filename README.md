@@ -1,64 +1,67 @@
-# Teknik Servis ve Onarim Yonetim Sistemi
+# Teknik Servis ve Onarım Yönetim Sistemi
 
-BSM 211 Veritabani Yonetim Sistemleri dersi projesi.
+BSM 211 Veritabanı Yönetim Sistemleri dersi projesi. Veritabanı PostgreSQL üzerinde oluşturulur; uygulama bu şemayı ve saklı yordamları kullanır. Bu depoda servis ekranı, veritabanı şeması, örnek veriler ve SQL doğrulama dosyası bulunur.
 
-## Veritabani Kurulumu
+## Yerel geliştirme (Linux)
 
-Asagidaki adimlar PostgreSQL kurulu bir bilgisayarda veritabanini sifirdan olusturur.
+PostgreSQL 18 veya 19 gerektirir. Repo dizininde, normal Linux kullanıcısıyla:
 
-### 1. PostgreSQL'e baglan
-
-Komut satirini (cmd) ac ve PostgreSQL'e baglan:
-
-```
-psql -U postgres
+```sh
+bash scripts/yerel-db.sh baslat
+bash scripts/yerel-db.sh test
 ```
 
-Sifre sorarsa PostgreSQL kurulumunda belirledigin sifreyi gir.
+`baslat`, kullanıcı dizini altında projeye ait PostgreSQL sunucusunu ve örnek verili `teknik_servis_demo` veritabanını hazırlar. Sunucu yalnızca yerel soketten dinler. Komutu tekrar çalıştırmak mevcut demo verisini korur. İlk kurulumdaki bağlantı komutu terminalde gösterilir.
 
-### 2. Veritabanini olustur
+`test`, her çalıştırmada şemayı geçici bir veritabanına kurar, SQL testlerini çalıştırır ve o veritabanını kaldırır. Demo verisi testlerden etkilenmez. Sunucuyu kapatmak için `bash scripts/yerel-db.sh dur` çalıştırın.
 
-psql icinde su komutu calistir:
+## Servis ekranı
 
-```sql
-CREATE DATABASE teknik_servis;
+Yerel veritabanını başlattıktan sonra, proje dizininde:
+
+```sh
+uv venv
+uv pip install -r requirements.txt
+.venv/bin/python app.py
 ```
 
-Sonra cik:
+Tarayıcıda [http://127.0.0.1:8000](http://127.0.0.1:8000) adresini aç. Örnek `SRV-01` kaydını arayabilir veya yeni kayıt açabilirsin. Yeni kayıt PostgreSQL’de `sp_YeniServisKaydiAc` yordamını çağırır ve kayıt numarası otomatik üretilir. Listede servis numarasına tıklayarak kayıt bilgilerini ve işlem geçmişini görebilirsin. Durumu değiştirmek için yeni durumu seçip işlem notunu yaz. Geçişleri PostgreSQL’deki `sp_ServisDurumGuncelle` yordamı denetler ve geçmişe ekler.
 
-```
-\q
-```
+Uygulama yalnızca yerel bilgisayardan erişilebilir.
 
-### 3. SQL dosyasini ice aktar
+## Başka bir PostgreSQL sunucusuna kurulum
 
-Komut satirinda (psql degil, normal cmd), SQL dosyasinin bulundugu klasore gidip su komutu calistir:
+PostgreSQL **18.7** ve **19.0** ile doğrulandı. Komutları bağlantı yetkisi olan PostgreSQL kullanıcısıyla, repo dizininde çalıştırın. `postgres` yerine gerekiyorsa kendi kullanıcı adınızı yazın.
 
-```
-psql -U postgres -d teknik_servis -f Teknik_Servis.sql
-```
-
-Sifre soracak, gir. Hata vermeden biterse kurulum tamam.
-
-### 4. Kontrol et
-
-Tekrar psql'e baglanip tablolari kontrol edebilirsin:
-
-```
-psql -U postgres -d teknik_servis
+```sh
+createdb -U postgres teknik_servis_demo
+psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 --single-transaction -f Teknik_Servis.sql
+psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f tests/veritabani.sql
 ```
 
-Tablolari listele:
+İlk komut boş bir demo veritabanı oluşturur. İkinci komut şemayı ve örnek kayıtları tek işlemde yükler; hata olursa yüklemeyi geri alır. Üçüncü komut iş kurallarını kontrol eder ve test kayıtlarını geri alır. Başarılı çalıştırma `Veritabanı kontrolleri geçti.` mesajını verir. SQL dosyası temiz kurulum içindir; önceki sürümün bulunduğu veritabanına yeniden içe aktarmayın.
 
-```
-\dt
-```
+## Veritabanı modeli
 
-16 tablo gorunuyorsa her sey dogru kurulmus demektir.
+- [Crow’s Foot ER diyagramı](docs/er-diyagrami.svg) · [düzenlenebilir Graphviz kaynağı](docs/er-diyagrami.dot)
+- [Metinsel ilişkisel şema](docs/iliskisel-sema.md)
 
-## Icerik
+## İş kuralları
 
-- **16 Tablo:** Kisi, Musteri, Personel, Marka, Model, CihazTuru, Cihaz, ArizaKategori, ServisDurumu, ServisKaydi, ServisIslemGecmisi, Tedarikci, YedekParca, KullanilanParca, Fatura, Odeme
-- **4 Stored Procedure:** sp_YeniServisKaydiAc, sp_ServisDurumGuncelle, sp_FaturaOlustur, sp_OdemeAl
-- **4 Trigger:** trg_StokKontrol, trg_StokDusur, trg_StokIade, trg_FaturaOdemeDurumuGuncelle
-- **Ornek veriler** her tabloda mevcut
+- `Kisi` üst türdür. `Musteri` ve `Personel` ortak kişi anahtarını kullanır. Bir kişi iki rolü de taşıyabilir.
+- Servis kaydı arıza açıklaması, cihaz, kategori ve teknisyen ile açılır. Durum akışı: **Kabul Edildi → Arıza Tespitte → Onarıldı → Teslim Edildi**. Tespit sırasında kayıt **Parça Bekliyor** durumuna alınabilir. Yordam her geçişi geçmişe ekler.
+- Cihazın modeliyle uyumlu parça kullanılır. Stokta yeterli adet olmalı; kullanım güncellenirse fark işlenir, kayıt silinirse parça stoka döner. Fatura kesildikten sonra parça kullanım satırları sabit kalır.
+- Onarımı tamamlanan servise tek fatura kesilir. Tutar, parça kullanım kayıtlarındaki birim fiyatlar ile işçilikten hesaplanır. Bu projenin garanti kuralında garantili cihaz için ücret alınmaz.
+- Ödeme tutarı pozitif olmalı ve kalan bakiyeyi aşmamalıdır. Fatura tamamen ödenince veya tutar sıfırsa cihaz teslim edilebilir. Teslimden sonra tahsilat değiştirilmez.
+- Başka bir kaydın kullandığı müşteri, cihaz veya katalog girdisinin silinmesi engellenir. Örneğin hiç kullanılmamış bir arıza kategorisi silinebilir.
+
+## Uygulamanın kullanacağı yordamlar
+
+| Yordam | Ekrandaki işlem |
+|---|---|
+| `sp_YeniServisKaydiAc` | Arıza açıklamasıyla servis kaydı açar. |
+| `sp_ServisDurumGuncelle` | Durumu değiştirir, geçmişi yazar ve teslim koşulunu kontrol eder. |
+| `sp_FaturaOlustur` | Servis için fatura tutarını hesaplar ve faturayı oluşturur. |
+| `sp_OdemeAl` | Ödeme ekler; tetikleyici toplamı ve fatura durumunu günceller. |
+
+Şemada 16 tablo ve dört tetikleyici vardır: `trg_StokKontrol`, `trg_StokDusur`, `trg_StokIade` ve `trg_FaturaOdemeDurumuGuncelle`. Uygulama servis durumu, fatura ve yeni ödeme işlemlerinde yukarıdaki yordamları kullanmalıdır.
