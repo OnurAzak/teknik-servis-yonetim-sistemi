@@ -48,6 +48,70 @@
       <p>Bu kayıt için yeni bir durum seçilemiyor.</p>
     {% endif %}
   </section>
+  <section id="parcalar" aria-labelledby="parca-baslik">
+    <h2 id="parca-baslik">Kullanılan parçalar</h2>
+    {% if parca_hatasi %}<p class="hata" role="alert">{{ parca_hatasi }}</p>{% endif %}
+    {% if kullanilan_parcalar %}
+      <div class="tablo">
+        <table aria-label="Kullanılan parçalar">
+          <thead>
+            <tr>
+              <th>Parça</th><th>Adet</th><th>Birim fiyat</th><th>Toplam</th>
+              {% if parca_duzenlenebilir %}<th>İşlem</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for parca in kullanilan_parcalar %}
+              <tr>
+                <td>{{ parca.parca_adi }}</td><td>{{ parca.adet }}</td>
+                <td>{{ parca.birim_fiyat | para }}</td><td>{{ parca.toplam | para }}</td>
+                {% if parca_duzenlenebilir %}
+                  <td>
+                    <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, _anchor='parcalar') }}">
+                      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                      <input type="hidden" name="islem" value="parca_kaldir">
+                      <input type="hidden" name="kullanim_id" value="{{ parca.id }}">
+                      <button aria-label="{{ parca.parca_adi }} kaydını kaldır">Kaldır</button>
+                    </form>
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>Bu servise henüz parça eklenmedi.</p>
+    {% endif %}
+    {% if not parca_duzenlenebilir %}
+      <p>Faturalanmış veya teslim edilmiş kayıtta parça eklenemez ya da kaldırılamaz.</p>
+    {% elif stok_parcalari %}
+      <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, _anchor='parcalar') }}">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <input type="hidden" name="islem" value="parca_ekle">
+        <input type="hidden" name="parca_istegi" value="{{ parca_istegi }}">
+        <p>
+          <label for="parca_id">Stoktaki uyumlu parça</label>
+          <select id="parca_id" name="parca_id" required>
+            <option value="">Seç</option>
+            {% for parca in stok_parcalari %}
+              <option value="{{ parca.parca_id }}" {% if request.form.get('parca_id') == parca.parca_id %}selected{% endif %}>
+                {{ parca.parca_adi }} · {{ parca.stok_adedi }} adet · {{ parca.satis_fiyati | para }}
+              </option>
+            {% endfor %}
+          </select>
+        </p>
+        <p>
+          <label for="adet">Adet</label>
+          <input id="adet" name="adet" type="number" min="1" max="2147483647"
+                 value="{{ request.form.get('adet', '1') }}" required>
+        </p>
+        <button>Parçayı ekle</button>
+      </form>
+    {% else %}
+      <p>Bu model için stokta uyumlu parça yok.</p>
+    {% endif %}
+  </section>
   <section id="fatura" aria-labelledby="fatura-baslik">
     <h2 id="fatura-baslik">Fatura ve tahsilat</h2>
     {% if fatura_hatasi %}<p class="hata" role="alert">{{ fatura_hatasi }}</p>{% endif %}
