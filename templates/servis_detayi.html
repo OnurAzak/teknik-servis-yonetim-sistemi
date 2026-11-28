@@ -19,7 +19,7 @@
       <dt>Teknisyen</dt><dd>{{ kayit.teknisyen }}</dd>
       <dt>Kategori</dt><dd>{{ kayit.kategori_adi }}</dd>
       <dt>Arıza</dt><dd>{{ kayit.ariza_aciklamasi }}</dd>
-      <dt>İşçilik</dt><dd>{{ '%.2f'|format(kayit.iscilik)|replace('.', ',') }} TL</dd>
+      <dt>İşçilik</dt><dd>{{ kayit.iscilik | para }}</dd>
       <dt>Giriş</dt><dd>{{ kayit.giris_tarihi.strftime('%d.%m.%Y %H:%M') }}</dd>
     </dl>
   </section>
@@ -46,6 +46,72 @@
       </form>
     {% else %}
       <p>Bu kayıt için yeni bir durum seçilemiyor.</p>
+    {% endif %}
+  </section>
+  <section id="fatura" aria-labelledby="fatura-baslik">
+    <h2 id="fatura-baslik">Fatura ve tahsilat</h2>
+    {% if fatura_hatasi %}<p class="hata" role="alert">{{ fatura_hatasi }}</p>{% endif %}
+    {% if fatura %}
+      <dl>
+        <dt>Fatura no</dt><dd>{{ fatura.fatura_id }}</dd>
+        <dt>Fatura tarihi</dt><dd>{{ fatura.fatura_tarihi.strftime('%d.%m.%Y %H:%M') }}</dd>
+        <dt>Parça toplamı</dt><dd>{{ fatura.parca_toplam | para }}</dd>
+        <dt>İşçilik</dt><dd>{{ fatura.iscilik | para }}</dd>
+        <dt>Fatura toplamı</dt><dd>{{ fatura.toplam | para }}</dd>
+        <dt>Toplam ödenen</dt><dd>{{ odenen | para }}</dd>
+        <dt>Kalan bakiye</dt><dd>{{ bakiye | para }}</dd>
+        <dt>Ödeme durumu</dt><dd>{{ fatura.odeme_durumu }}</dd>
+      </dl>
+      {% if bakiye > 0 and kayit.durum_id != 'DRM-05' %}
+        <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, _anchor='fatura') }}">
+          <input type="hidden" name="csrf" value="{{ session.csrf }}">
+          <input type="hidden" name="islem" value="odeme_al">
+          <input type="hidden" name="odeme_istegi" value="{{ odeme_istegi }}">
+          <p>
+            <label for="odeme_turu">Ödeme türü</label>
+            <select id="odeme_turu" name="odeme_turu" required>
+              <option value="">Seç</option>
+              {% for tur in odeme_turleri %}
+                <option value="{{ tur }}" {% if request.form.get('odeme_turu') == tur %}selected{% endif %}>{{ tur }}</option>
+              {% endfor %}
+            </select>
+          </p>
+          <p>
+            <label for="tutar">Alınan tutar (TL)</label>
+            <input id="tutar" name="tutar" inputmode="decimal" maxlength="11" placeholder="125,50"
+                   value="{{ request.form.get('tutar', '') }}" required>
+          </p>
+          <button>Tahsilatı kaydet</button>
+        </form>
+      {% endif %}
+      <h3>Ödeme geçmişi</h3>
+      {% if odemeler %}
+        <div class="tablo">
+          <table aria-label="Ödeme geçmişi">
+            <thead><tr><th>Tarih</th><th>Ödeme türü</th><th>Tutar</th></tr></thead>
+            <tbody>
+              {% for odeme in odemeler %}
+                <tr>
+                  <td>{{ odeme.odeme_tarihi.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                  <td>{{ odeme.odeme_turu }}</td>
+                  <td>{{ odeme.odenen_tutar | para }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p>Henüz tahsilat kaydı yok.</p>
+      {% endif %}
+    {% elif kayit.durum_id == 'DRM-04' %}
+      <p>Bu servis için henüz fatura oluşturulmadı.</p>
+      <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, _anchor='fatura') }}">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <input type="hidden" name="islem" value="fatura_olustur">
+        <button>Fatura oluştur</button>
+      </form>
+    {% else %}
+      <p>Fatura oluşturmak için servis durumu Onarıldı olmalı.</p>
     {% endif %}
   </section>
   <section aria-labelledby="gecmis">

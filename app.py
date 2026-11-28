@@ -1,4 +1,4 @@
-"""Teknik Servis: servis kayıtları, durum güncelleme ve geçmiş."""
+"""Teknik Servis: servis kayıtları, işlem geçmişi ve tahsilat."""
 
 import hmac
 import os
@@ -80,6 +80,25 @@ HISTORY_SQL = """
     ORDER BY g.islem_tarihi DESC, g."geçmiş_id" DESC
 """
 
+INVOICE_SQL = """
+    SELECT f.fatura_id, f.fatura_tarihi, f.parca_toplam,
+           f."iscilik_tutarı" AS iscilik, f."genel_ödeme" AS toplam,
+           f."ödeme_durumu" AS odeme_durumu,
+           o.odeme_id, o.odeme_turu, o.odenen_tutar, o.odeme_tarihi
+    FROM public."Fatura" f
+    LEFT JOIN public."Odeme" o ON o.fatura_id = f.fatura_id
+    WHERE f.servis_id = %s
+    ORDER BY o.odeme_tarihi DESC, o.odeme_id DESC
+"""
+
+ODEME_TURLERI = ("Nakit", "Kredi Kartı", "Havale / EFT")
+FATURA_HATALARI = {
+    "Yalnızca onarımı tamamlanan servise fatura kesilebilir.",
+    "Bu servis için zaten fatura var.",
+    "Teslim edilmiş servisin tahsilatı değiştirilemez.",
+    "Tahsilat toplamı fatura tutarını aşamaz.",
+}
+
 # Bu liste yalnızca form seçeneklerini belirler; geçişi PostgreSQL doğrular.
 FORM_GECISLERI = {
     "DRM-01": ["DRM-02"],
@@ -92,6 +111,11 @@ DB_YOK = (
     "Veritabanına bağlanılamadı. Proje dizininde "
     "bash scripts/yerel-db.sh baslat komutunu çalıştır."
 )
+
+
+@app.template_filter("para")
+def para(tutar):
+    return format(tutar, ".2f").replace(".", ",") + " TL"
 
 
 def baglan():
@@ -178,16 +202,73 @@ def anasayfa():
     ), durum
 
 
+def fatura_islemi(servis_id, islem):
+    if islem == "odeme_al":
+        tutar_metni = request.form.get("tutar", "").strip().replace(",", ".")
+        if not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?", tutar_metni):
+            return "Geçerli bir tutar yaz. Örnek: 125,50", 400
+        tutar = Decimal(tutar_metni)
+        tur = request.form.get("odeme_turu", "")
+        istek = request.form.get("odeme_istegi", "")
+        if tutar <= 0 or tur not in ODEME_TURLERI or not re.fullmatch(r"[0-9a-f]{32}", istek):
+            return "Pozitif bir tutar ve ödeme türü seç. Gerekirse sayfayı yenile.", 400
+
+    try:
+        with baglan() as conn:
+            if islem == "fatura_olustur":
+                conn.execute(
+                    'CALL public."sp_FaturaOlustur"(%s, %s)',
+                    (f"FTR-{uuid4().hex}", servis_id),
+                )
+            else:
+                fatura = conn.execute(
+                    'SELECT fatura_id FROM public."Fatura" WHERE servis_id = %s',
+                    (servis_id,),
+                ).fetchone()
+                if fatura is None:
+                    return "Önce bu servis için fatura oluştur.", 409
+                conn.execute(
+                    'CALL public."sp_OdemeAl"(%s, %s, %s, %s)',
+                    (f"ODM-{istek}", fatura["fatura_id"], tur, tutar),
+                )
+    except psycopg.errors.UniqueViolation:
+        if islem == "odeme_al":
+            return "Bu tahsilat isteği zaten kaydedildi. Ödeme geçmişini kontrol et.", 409
+        return "Fatura oluşturulamadı. Güncel fatura bilgilerini kontrol et.", 409
+    except psycopg.errors.ForeignKeyViolation:
+        return "Fatura artık bulunamıyor. Güncel kayıt bilgilerini kontrol et.", 409
+    except psycopg.errors.NumericValueOutOfRange:
+        return "Fatura tutarı desteklenen üst sınırı aşıyor.", 409
+    except psycopg.errors.RaiseException as exc:
+        mesaj = exc.diag.message_primary
+        return mesaj if mesaj in FATURA_HATALARI else "Fatura işlemi tamamlanamadı.", 409
+    return None, 200
+
+
 @app.route("/servis/<servis_id>", methods=["GET", "POST"])
 def servis_detayi(servis_id):
     arama = request.args.get("q", "").strip()[:120]
     yeni_durum = request.form.get("durum", "")
     not_metni = request.form.get("aciklama", "").strip()
     hata = None
+    fatura_hatasi = None
     kod = 200
 
     if request.method == "POST":
-        if not 1 <= len(not_metni) <= 500 or not 1 <= len(yeni_durum) <= 120:
+        islem = request.form.get("islem", "durum")
+        if islem in ("fatura_olustur", "odeme_al"):
+            try:
+                fatura_hatasi, kod = fatura_islemi(servis_id, islem)
+            except psycopg.OperationalError:
+                return DB_YOK, 503
+            if fatura_hatasi is None:
+                return redirect(
+                    url_for("servis_detayi", servis_id=servis_id, q=arama or None, _anchor="fatura"),
+                    code=303,
+                )
+        elif islem != "durum":
+            abort(400)
+        elif not 1 <= len(not_metni) <= 500 or not 1 <= len(yeni_durum) <= 120:
             hata, kod = "Bir durum seç ve 1–500 karakterlik işlem notu yaz.", 400
         else:
             try:
@@ -216,6 +297,7 @@ def servis_detayi(servis_id):
             if kayit is None:
                 abort(404)
             gecmis = conn.execute(HISTORY_SQL, (servis_id,)).fetchall()
+            fatura_satirlari = conn.execute(INVOICE_SQL, (servis_id,)).fetchall()
             secenekler = conn.execute(
                 'SELECT durum_id, durum_adi FROM public."ServisDurumu" '
                 'WHERE durum_id = ANY(%s) ORDER BY durum_id',
@@ -224,10 +306,20 @@ def servis_detayi(servis_id):
     except psycopg.OperationalError:
         return DB_YOK, 503
 
+    fatura = fatura_satirlari[0] if fatura_satirlari else None
+    odemeler = [satir for satir in fatura_satirlari if satir["odeme_id"] is not None]
+    odenen = sum((satir["odenen_tutar"] for satir in odemeler), Decimal("0.00"))
+    bakiye = fatura["toplam"] - odenen if fatura is not None else None
+    odeme_istegi = request.form.get("odeme_istegi", "")
+    if not re.fullmatch(r"[0-9a-f]{32}", odeme_istegi):
+        odeme_istegi = uuid4().hex
     return render_template(
         "servis_detayi.html", kayit=kayit, gecmis=gecmis,
         secenekler=secenekler, arama=arama, hata=hata,
         yeni_durum=yeni_durum, not_metni=not_metni,
+        fatura=fatura, odemeler=odemeler, odenen=odenen, bakiye=bakiye,
+        fatura_hatasi=fatura_hatasi, odeme_turleri=ODEME_TURLERI,
+        odeme_istegi=odeme_istegi,
     ), kod
 
 
