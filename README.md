@@ -29,6 +29,12 @@ Tarayıcıda [http://127.0.0.1:8000](http://127.0.0.1:8000) adresini aç. Örnek
 
 Uygulama yalnızca yerel bilgisayardan erişilebilir.
 
+### Fatura ve tahsilat
+
+Servis detayında kayıt **Onarıldı** durumuna geldiğinde **Fatura oluştur** düğmesi açılır. PostgreSQL, işçilik ve kayıtlı yedek parça toplamından faturayı hesaplar. Mevcut kurala göre garantili cihaz için tutar sıfır olur ve **Ücret Yok** durumu gösterilir.
+
+**Tahsilatı kaydet** formu, alınan ödemeyi kaydeder ve kalan bakiyeyi günceller. Kısmi ödeme yapılabilir. Fatura tamamen ödendiğinde veya ücret sıfır olduğunda cihaz teslim edilebilir. Ödeme geçmişi aynı servis detayında görünür.
+
 ## Başka bir PostgreSQL sunucusuna kurulum
 
 PostgreSQL **18.7** ve **19.0** ile doğrulandı. Komutları bağlantı yetkisi olan PostgreSQL kullanıcısıyla, repo dizininde çalıştırın. `postgres` yerine gerekiyorsa kendi kullanıcı adınızı yazın.
@@ -55,7 +61,7 @@ psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f tests/veritabani
 - Ödeme tutarı pozitif olmalı ve kalan bakiyeyi aşmamalıdır. Fatura tamamen ödenince veya tutar sıfırsa cihaz teslim edilebilir. Teslimden sonra tahsilat değiştirilmez.
 - Başka bir kaydın kullandığı müşteri, cihaz veya katalog girdisinin silinmesi engellenir. Örneğin hiç kullanılmamış bir arıza kategorisi silinebilir.
 
-## Uygulamanın kullanacağı yordamlar
+## Uygulamanın kullandığı yordamlar
 
 | Yordam | Ekrandaki işlem |
 |---|---|
