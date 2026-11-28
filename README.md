@@ -25,7 +25,9 @@ uv pip install -r requirements.txt
 .venv/bin/python app.py
 ```
 
-Tarayıcıda [http://127.0.0.1:8000](http://127.0.0.1:8000) adresini aç. Örnek `SRV-01` kaydını arayabilir veya yeni kayıt açabilirsin. Yeni kayıt PostgreSQL’de `sp_YeniServisKaydiAc` yordamını çağırır ve kayıt numarası otomatik üretilir. Uygulama yalnızca yerel bilgisayardan erişilebilir.
+Tarayıcıda [http://127.0.0.1:8000](http://127.0.0.1:8000) adresini aç. Örnek `SRV-01` kaydını arayabilir veya yeni kayıt açabilirsin. Yeni kayıt PostgreSQL’de `sp_YeniServisKaydiAc` yordamını çağırır ve kayıt numarası otomatik üretilir. Listede servis numarasına tıklayarak kayıt bilgilerini ve işlem geçmişini görebilirsin. Durumu değiştirmek için yeni durumu seçip işlem notunu yaz. Geçişleri PostgreSQL’deki `sp_ServisDurumGuncelle` yordamı denetler ve geçmişe ekler.
+
+Uygulama yalnızca yerel bilgisayardan erişilebilir.
 
 ## Başka bir PostgreSQL sunucusuna kurulum
 

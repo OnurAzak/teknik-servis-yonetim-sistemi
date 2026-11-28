@@ -4,23 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Servis kayıtları · Teknik Servis</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; color: #1d2939; background: #f3f6fa; font: 1rem/1.5 system-ui, sans-serif; }
-    main { max-width: 68rem; margin: auto; padding: 1.5rem 1rem; }
-    section { background: white; border: 1px solid #d7dee8; border-radius: .6rem; padding: 1.15rem; margin-bottom: 1rem; }
-    h1, h2, p { margin-top: 0; }
-    label { display: block; font-weight: 600; }
-    input, select, textarea { width: 100%; padding: .5rem; border: 1px solid #66768c; border-radius: .3rem; font: inherit; }
-    button { padding: .5rem .8rem; color: white; background: #19498f; border: 1px solid #19498f; border-radius: .3rem; font: inherit; cursor: pointer; }
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
-    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block: .75rem; }
-    .tablo { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: .55rem; text-align: left; vertical-align: top; border-bottom: 1px solid #d7dee8; overflow-wrap: anywhere; }
-    th { background: #edf2fa; }
-    .hata { color: #8b1820; }
-  </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='servis.css') }}">
 </head>
 <body>
 <main>
@@ -38,7 +22,7 @@
           <thead><tr><th>Servis no</th><th>Müşteri</th><th>Cihaz</th><th>Arıza</th><th>Durum</th><th>Giriş</th></tr></thead>
           <tbody>
             {% for k in kayitlar %}
-              <tr><td>{{ k.servis_id }}</td><td>{{ k.musteri }}</td><td>{{ k.model_adi }} · {{ k.seri_no }}</td>
+              <tr><td><a href="{{ url_for('servis_detayi', servis_id=k.servis_id, q=arama or none) }}">{{ k.servis_id }}</a></td><td>{{ k.musteri }}</td><td>{{ k.model_adi }} · {{ k.seri_no }}</td>
               <td>{{ k.ariza_aciklamasi }}</td><td>{{ k.durum_adi }}</td><td>{{ k.giris_tarihi.strftime('%d.%m.%Y %H:%M') }}</td></tr>
             {% endfor %}
           </tbody>
