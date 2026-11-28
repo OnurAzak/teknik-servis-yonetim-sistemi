@@ -1,64 +1,35 @@
-# Teknik Servis ve Onarim Yonetim Sistemi
+# Teknik Servis ve Onarım Yönetim Sistemi
 
-BSM 211 Veritabani Yonetim Sistemleri dersi projesi.
+BSM 211 Veritabanı Yönetim Sistemleri dersi projesi. Veritabanı PostgreSQL üzerinde oluşturulur; uygulama bu şemayı ve saklı yordamları kullanır. Bu depoda veritabanı, örnek veriler ve SQL doğrulama dosyası bulunur.
 
-## Veritabani Kurulumu
+## Kurulum
 
-Asagidaki adimlar PostgreSQL kurulu bir bilgisayarda veritabanini sifirdan olusturur.
+PostgreSQL **19.0** ve `psql` ile doğrulandı. Komutları bağlantı yetkisi olan PostgreSQL kullanıcısıyla, repo dizininde çalıştırın. `postgres` yerine gerekiyorsa kendi kullanıcı adınızı yazın.
 
-### 1. PostgreSQL'e baglan
-
-Komut satirini (cmd) ac ve PostgreSQL'e baglan:
-
-```
-psql -U postgres
+```sh
+createdb -U postgres teknik_servis_demo
+psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 --single-transaction -f Teknik_Servis.sql
+psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f tests/veritabani.sql
 ```
 
-Sifre sorarsa PostgreSQL kurulumunda belirledigin sifreyi gir.
+İlk komut boş bir demo veritabanı oluşturur. İkinci komut şemayı ve örnek kayıtları tek işlemde yükler; hata olursa yüklemeyi geri alır. Üçüncü komut iş kurallarını kontrol eder ve test kayıtlarını geri alır. Başarılı çalıştırma `Veritabanı kontrolleri geçti.` mesajını verir. SQL dosyası temiz kurulum içindir; önceki sürümün bulunduğu veritabanına yeniden içe aktarmayın.
 
-### 2. Veritabanini olustur
+## İş kuralları
 
-psql icinde su komutu calistir:
+- `Kisi` üst türdür. `Musteri` ve `Personel` ortak kişi anahtarını kullanır. Bir kişi iki rolü de taşıyabilir.
+- Servis kaydı arıza açıklaması, cihaz, kategori ve teknisyen ile açılır. Durum akışı: **Kabul Edildi → Arıza Tespitte → Onarıldı → Teslim Edildi**. Tespit sırasında kayıt **Parça Bekliyor** durumuna alınabilir. Yordam her geçişi geçmişe ekler.
+- Cihazın modeliyle uyumlu parça kullanılır. Stokta yeterli adet olmalı; kullanım güncellenirse fark işlenir, kayıt silinirse parça stoka döner. Fatura kesildikten sonra parça kullanım satırları sabit kalır.
+- Onarımı tamamlanan servise tek fatura kesilir. Tutar, parça kullanım kayıtlarındaki birim fiyatlar ile işçilikten hesaplanır. Bu projenin garanti kuralında garantili cihaz için ücret alınmaz.
+- Ödeme tutarı pozitif olmalı ve kalan bakiyeyi aşmamalıdır. Fatura tamamen ödenince veya tutar sıfırsa cihaz teslim edilebilir. Teslimden sonra tahsilat değiştirilmez.
+- Başka bir kaydın kullandığı müşteri, cihaz veya katalog girdisinin silinmesi engellenir. Örneğin hiç kullanılmamış bir arıza kategorisi silinebilir.
 
-```sql
-CREATE DATABASE teknik_servis;
-```
+## Uygulamanın kullanacağı yordamlar
 
-Sonra cik:
+| Yordam | Ekrandaki işlem |
+|---|---|
+| `sp_YeniServisKaydiAc` | Arıza açıklamasıyla servis kaydı açar. |
+| `sp_ServisDurumGuncelle` | Durumu değiştirir, geçmişi yazar ve teslim koşulunu kontrol eder. |
+| `sp_FaturaOlustur` | Servis için fatura tutarını hesaplar ve faturayı oluşturur. |
+| `sp_OdemeAl` | Ödeme ekler; tetikleyici toplamı ve fatura durumunu günceller. |
 
-```
-\q
-```
-
-### 3. SQL dosyasini ice aktar
-
-Komut satirinda (psql degil, normal cmd), SQL dosyasinin bulundugu klasore gidip su komutu calistir:
-
-```
-psql -U postgres -d teknik_servis -f Teknik_Servis.sql
-```
-
-Sifre soracak, gir. Hata vermeden biterse kurulum tamam.
-
-### 4. Kontrol et
-
-Tekrar psql'e baglanip tablolari kontrol edebilirsin:
-
-```
-psql -U postgres -d teknik_servis
-```
-
-Tablolari listele:
-
-```
-\dt
-```
-
-16 tablo gorunuyorsa her sey dogru kurulmus demektir.
-
-## Icerik
-
-- **16 Tablo:** Kisi, Musteri, Personel, Marka, Model, CihazTuru, Cihaz, ArizaKategori, ServisDurumu, ServisKaydi, ServisIslemGecmisi, Tedarikci, YedekParca, KullanilanParca, Fatura, Odeme
-- **4 Stored Procedure:** sp_YeniServisKaydiAc, sp_ServisDurumGuncelle, sp_FaturaOlustur, sp_OdemeAl
-- **4 Trigger:** trg_StokKontrol, trg_StokDusur, trg_StokIade, trg_FaturaOdemeDurumuGuncelle
-- **Ornek veriler** her tabloda mevcut
+Şemada 16 tablo ve dört tetikleyici vardır: `trg_StokKontrol`, `trg_StokDusur`, `trg_StokIade` ve `trg_FaturaOdemeDurumuGuncelle`. Uygulama servis durumu, fatura ve yeni ödeme işlemlerinde yukarıdaki yordamları kullanmalıdır.
