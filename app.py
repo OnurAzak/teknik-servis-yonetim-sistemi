@@ -36,10 +36,31 @@ LIST_SQL = """
 """
 
 DEVICE_SQL = """
-    SELECT d.cihaz_id AS id, m.model_adi || ' · ' || d.seri_no AS label
+    SELECT d.cihaz_id AS id,
+           m.model_adi || ' · ' || d.seri_no || ' · ' || k."AD" || ' ' || k."Soyad" AS label
     FROM public."Cihaz" d
     JOIN public."Model" m ON m.model_id = d.model_id
-    ORDER BY m.model_adi, d.cihaz_id
+    JOIN public."Kisi" k ON k."Kisi_id" = d.musteri_id
+    ORDER BY m.model_adi, d.seri_no, d.cihaz_id
+"""
+
+MUSTERI_SQL = """
+    SELECT m.kisi_id AS id, k."AD" || ' ' || k."Soyad" || ' · ' || k."Telefon" AS label
+    FROM public."Musteri" m
+    JOIN public."Kisi" k ON k."Kisi_id" = m.kisi_id
+    ORDER BY k."Soyad", k."AD", m.kisi_id
+"""
+
+MODEL_SQL = """
+    SELECT model_id AS id, model_adi AS label
+    FROM public."Model"
+    ORDER BY model_adi, model_id
+"""
+
+CIHAZ_TURU_SQL = """
+    SELECT tur_id AS id, tur_adi AS label
+    FROM public."CihazTuru"
+    ORDER BY tur_adi, tur_id
 """
 
 STAFF_SQL = """
@@ -55,6 +76,8 @@ CATEGORY_SQL = """
     ORDER BY kategori_adi, kategori_id
 """
 
+MUSTERI_TIPLERI = ("Bireysel", "Kurumsal")
+GARANTI_DURUMLARI = ("Garantili", "Garanti Dışı")
 
 DETAIL_SQL = """
     SELECT s.servis_id, s.ariza_aciklamasi, s.giris_tarihi, s.durum_id,
@@ -169,7 +192,7 @@ def csrf_kontrolu():
 @app.route("/", methods=["GET", "POST"])
 def anasayfa():
     arama = request.args.get("q", "").strip()[:120]
-    form = {}
+    form = {"cihaz": request.args.get("cihaz", "")[:120]}
     hata = None
     durum = 200
 
@@ -220,6 +243,115 @@ def anasayfa():
             ("kategori", "Arıza kategorisi", kategoriler),
         ),
         form=form, hata=hata,
+    ), durum
+
+
+def musteri_kaydet(form):
+    ad, soyad, telefon, eposta, adres, tip, vergi_no = (
+        form.get(alan, "").strip()
+        for alan in ("ad", "soyad", "telefon", "eposta", "adres", "musteri_tipi", "vergi_no")
+    )
+    if not (1 <= len(ad) <= 80 and 1 <= len(soyad) <= 80 and 1 <= len(adres) <= 300):
+        return None, "Ad, soyad ve adres alanlarını doldur.", 400
+    if not re.fullmatch(r"\+?[0-9 ()-]{7,31}", telefon) or not 7 <= sum(c.isdigit() for c in telefon) <= 15:
+        return None, "Geçerli bir telefon numarası yaz.", 400
+    if len(eposta) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+", eposta):
+        return None, "Geçerli bir e-posta adresi yaz.", 400
+    if tip not in MUSTERI_TIPLERI:
+        return None, "Müşteri tipini seç.", 400
+    if tip == "Kurumsal" and not re.fullmatch(r"[0-9]{10}", vergi_no):
+        return None, "Kurumsal müşteri için 10 rakamlı vergi numarası yaz.", 400
+
+    istek = form.get("musteri_istegi", "")
+    if not re.fullmatch(r"[0-9a-f]{32}", istek):
+        return None, "Sayfayı yenileyip müşteri formunu tekrar doldur.", 400
+    musteri_id = f"K-{istek}"
+    try:
+        with baglan() as conn:
+            conn.execute(
+                'INSERT INTO public."Kisi" ("Kisi_id", "AD", "Soyad", "Telefon", "E-mail", adres) '
+                'VALUES (%s, %s, %s, %s, %s, %s)',
+                (musteri_id, ad, soyad, telefon, eposta, adres),
+            )
+            conn.execute(
+                'INSERT INTO public."Musteri" (kisi_id, musteri_tipi, vergi_no, kayit_tarihi) '
+                'VALUES (%s, %s, %s, CURRENT_DATE)',
+                (musteri_id, tip, vergi_no if tip == "Kurumsal" else None),
+            )
+    except psycopg.errors.UniqueViolation:
+        return None, "Bu müşteri formu daha önce kaydedildi. Cihaz formundan müşteriyi seç.", 409
+    return musteri_id, None, 200
+
+
+def cihaz_kaydet(form):
+    musteri_id, model_id, tur_id, seri_no, garanti = (
+        form.get(alan, "").strip() for alan in ("musteri", "model", "tur", "seri_no", "garanti")
+    )
+    if any(not 1 <= len(deger) <= 120 for deger in (musteri_id, model_id, tur_id)):
+        return None, "Müşteri, model ve cihaz türünü seç.", 400
+    if not re.fullmatch(r"\S{1,80}", seri_no) or garanti not in GARANTI_DURUMLARI:
+        return None, "Boşluksuz bir seri numarası yaz ve garanti durumunu seç.", 400
+
+    cihaz_id = f"CHZ-{uuid4().hex}"
+    try:
+        with baglan() as conn:
+            # Mevcut şemada seri numarası benzersiz değil. Kontrol ile eklemeyi
+            # sıraya alarak iki kabul formunun aynı cihazı açmasını önle.
+            conn.execute('LOCK TABLE public."Cihaz" IN SHARE ROW EXCLUSIVE MODE')
+            if conn.execute(
+                'SELECT 1 FROM public."Cihaz" WHERE model_id = %s AND lower(seri_no) = lower(%s) LIMIT 1',
+                (model_id, seri_no),
+            ).fetchone():
+                return None, "Bu model ve seri numarası zaten kayıtlı. Servis formunda mevcut cihazı seç.", 409
+            conn.execute(
+                'INSERT INTO public."Cihaz" (cihaz_id, musteri_id, model_id, tur_id, seri_no, garanti_durumu) '
+                'VALUES (%s, %s, %s, %s, %s, %s)',
+                (cihaz_id, musteri_id, model_id, tur_id, seri_no, garanti),
+            )
+    except psycopg.errors.ForeignKeyViolation:
+        return None, "Seçilen müşteri, model veya cihaz türü bulunamadı. Seçimleri yenile.", 400
+    return cihaz_id, None, 200
+
+
+@app.route("/kabul", methods=["GET", "POST"])
+def kabul():
+    islem = request.form.get("islem")
+    musteri_hatasi = cihaz_hatasi = None
+    durum = 200
+    try:
+        if request.method == "POST":
+            if any("\0" in deger for _, deger in request.form.items(multi=True)):
+                abort(400)
+            if islem == "musteri":
+                musteri_id, musteri_hatasi, durum = musteri_kaydet(request.form)
+                if musteri_id:
+                    return redirect(url_for("kabul", musteri=musteri_id, _anchor="yeni-cihaz"), code=303)
+            elif islem == "cihaz":
+                cihaz_id, cihaz_hatasi, durum = cihaz_kaydet(request.form)
+                if cihaz_id:
+                    return redirect(url_for("anasayfa", cihaz=cihaz_id, _anchor="yeni"), code=303)
+            else:
+                abort(400)
+        with baglan() as conn:
+            musteriler = conn.execute(MUSTERI_SQL).fetchall()
+            modeller = conn.execute(MODEL_SQL).fetchall()
+            turler = conn.execute(CIHAZ_TURU_SQL).fetchall()
+    except psycopg.OperationalError:
+        return DB_YOK, 503
+
+    cihaz_formu = (
+        request.form if islem == "cihaz" else {"musteri": request.args.get("musteri", "")[:120]}
+    )
+    musteri_istegi = request.form.get("musteri_istegi", "")
+    if not re.fullmatch(r"[0-9a-f]{32}", musteri_istegi):
+        musteri_istegi = uuid4().hex
+    return render_template(
+        "kabul.html", musteri_formu=request.form if islem == "musteri" else {},
+        cihaz_formu=cihaz_formu, musteri_hatasi=musteri_hatasi, cihaz_hatasi=cihaz_hatasi,
+        musteri_tipleri=MUSTERI_TIPLERI, garanti_durumlari=GARANTI_DURUMLARI, musteri_istegi=musteri_istegi,
+        cihaz_secimleri=(
+            ("musteri", "Müşteri", musteriler), ("model", "Model", modeller), ("tur", "Cihaz türü", turler),
+        ),
     ), durum
 
 
