@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Müşteri ve cihaz kaydı · Teknik Servis</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='servis.css') }}">
+</head>
+<body>
+<main>
+  <p><a href="{{ url_for('anasayfa', _anchor='yeni') }}">← Yeni servis kaydına dön</a></p>
+  <h1>Müşteri ve cihaz kaydı</h1>
+  <section aria-labelledby="yeni-musteri">
+    <h2 id="yeni-musteri">Yeni müşteri</h2>
+    <p>Müşteri zaten kayıtlıysa doğrudan cihaz formuna geç.</p>
+    {% if musteri_hatasi %}<p class="hata" role="alert">{{ musteri_hatasi }}</p>{% endif %}
+    <form method="post" action="{{ url_for('kabul', _anchor='yeni-musteri') }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <input type="hidden" name="islem" value="musteri">
+      <input type="hidden" name="musteri_istegi" value="{{ musteri_istegi }}">
+      <div class="form-grid">
+        {% for alan, etiket, tur, sinir in (
+          ('ad', 'Ad', 'text', 80), ('soyad', 'Soyad', 'text', 80),
+          ('telefon', 'Telefon', 'tel', 32), ('eposta', 'E-posta', 'email', 254)
+        ) %}
+          <p><label for="{{ alan }}">{{ etiket }}</label>
+            <input id="{{ alan }}" name="{{ alan }}" type="{{ tur }}" maxlength="{{ sinir }}"
+                   value="{{ musteri_formu.get(alan, '') }}" required></p>
+        {% endfor %}
+      </div>
+      <p><label for="adres">Adres</label>
+        <textarea id="adres" name="adres" rows="2" maxlength="300" required>{{ musteri_formu.get('adres', '') }}</textarea></p>
+      <div class="form-grid">
+        <p><label for="musteri_tipi">Müşteri tipi</label>
+          <select id="musteri_tipi" name="musteri_tipi" required>
+            {% for tip in musteri_tipleri %}
+              <option {% if musteri_formu.get('musteri_tipi') == tip %}selected{% endif %}>{{ tip }}</option>
+            {% endfor %}
+          </select></p>
+        <p><label for="vergi_no">Vergi numarası (kurumsal müşteriler için)</label>
+          <input id="vergi_no" name="vergi_no" inputmode="numeric" maxlength="10"
+                 value="{{ musteri_formu.get('vergi_no', '') }}"></p>
+      </div>
+      <button>Müşteriyi kaydet</button>
+    </form>
+  </section>
+  <section aria-labelledby="yeni-cihaz">
+    <h2 id="yeni-cihaz">Yeni cihaz</h2>
+    {% if cihaz_hatasi %}<p class="hata" role="alert">{{ cihaz_hatasi }}</p>{% endif %}
+    <form method="post" action="{{ url_for('kabul', _anchor='yeni-cihaz') }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <input type="hidden" name="islem" value="cihaz">
+      <div class="form-grid">
+        {% for alan, etiket, secenekler in cihaz_secimleri %}
+          <p><label for="{{ alan }}">{{ etiket }}</label>
+            <select id="{{ alan }}" name="{{ alan }}" required>
+              <option value="">Seç</option>
+              {% for secenek in secenekler %}
+                <option value="{{ secenek.id }}" {% if cihaz_formu.get(alan) == secenek.id %}selected{% endif %}>{{ secenek.label }}</option>
+              {% endfor %}
+            </select></p>
+        {% endfor %}
+      </div>
+      <div class="form-grid">
+        <p><label for="seri_no">Seri numarası</label>
+          <input id="seri_no" name="seri_no" maxlength="80" value="{{ cihaz_formu.get('seri_no', '') }}" required></p>
+        <p><label for="garanti">Garanti durumu</label>
+          <select id="garanti" name="garanti" required>
+            <option value="">Seç</option>
+            {% for garanti in garanti_durumlari %}
+              <option {% if cihaz_formu.get('garanti') == garanti %}selected{% endif %}>{{ garanti }}</option>
+            {% endfor %}
+          </select></p>
+      </div>
+      <button>Cihazı kaydet ve servis formuna geç</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>
