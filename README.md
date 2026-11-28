@@ -29,6 +29,12 @@ Tarayıcıda [http://127.0.0.1:8000](http://127.0.0.1:8000) adresini aç. Örnek
 
 Uygulama yalnızca yerel bilgisayardan erişilebilir.
 
+### Yeni müşteri ve cihaz kaydı
+
+**Yeni servis kaydı** bölümündeki **Yeni müşteri veya cihaz kaydet** bağlantısını aç. Yeni müşteri kaydolduğunda cihaz formunda seçili gelir. Daha önce kaydedilen bir müşteri için doğrudan cihaz formunu kullanabilirsin. Model ve cihaz türü mevcut katalogdan seçilir.
+
+Cihaz kaydolduğunda servis formu açılır ve yeni cihaz seçili gelir. Bir modelde aynı seri numarasını ikinci kez kaydetmek yerine mevcut cihazı seç. Bu ekran mevcut veritabanı şemasıyla çalışır.
+
 ### Kullanılan parçalar
 
 Servis detayında yalnızca cihaz modeliyle uyumlu ve stokta bulunan parçalar seçilebilir. Adedi yazıp **Parçayı ekle**'ye basınca satış fiyatı servis satırına kaydedilir ve PostgreSQL stoktan düşer. Yanlış bir satırı **Kaldır** ile silebilirsin; adet stoka geri döner. Fatura oluşturulduktan veya cihaz teslim edildikten sonra parça satırları değiştirilemez.
