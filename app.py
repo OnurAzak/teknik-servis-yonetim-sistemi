@@ -1,4 +1,4 @@
-"""Teknik Servis: servis kayıtları, işlem geçmişi ve tahsilat."""
+"""Teknik Servis: servis kayıtları, kullanılan parçalar ve tahsilat."""
 
 import hmac
 import os
@@ -58,7 +58,7 @@ CATEGORY_SQL = """
 
 DETAIL_SQL = """
     SELECT s.servis_id, s.ariza_aciklamasi, s.giris_tarihi, s.durum_id,
-           s."iscilik_ücreti" AS iscilik, d.seri_no, m.model_adi,
+           s."iscilik_ücreti" AS iscilik, d.seri_no, d.model_id, m.model_adi,
            k."AD" || ' ' || k."Soyad" AS musteri,
            kp."AD" || ' ' || kp."Soyad" AS teknisyen,
            a.kategori_adi, ds.durum_adi
@@ -79,6 +79,27 @@ HISTORY_SQL = """
     WHERE g.servis_id = %s
     ORDER BY g.islem_tarihi DESC, g."geçmiş_id" DESC
 """
+
+KULLANILAN_PARCALAR_SQL = """
+    SELECT k."kullanım_id" AS id, p.parca_adi, k.adet,
+           k.birim_fiyat, k.adet * k.birim_fiyat AS toplam
+    FROM public."KullanılanParça" k
+    JOIN public."YedekParça" p ON p.parca_id = k."parça_id"
+    WHERE k.servis_id = %s
+    ORDER BY p.parca_adi, k."kullanım_id"
+"""
+
+STOKTAKI_PARCALAR_SQL = """
+    SELECT parca_id, parca_adi, stok_adedi, satis_fiyati
+    FROM public."YedekParça"
+    WHERE model_id = %s AND stok_adedi > 0
+    ORDER BY parca_adi, parca_id
+"""
+
+PARCA_HATALARI = {
+    "Faturalanmış veya teslim edilmiş servisin parçaları değiştirilemez.",
+    "Parça cihazın modeliyle uyumlu değil.",
+}
 
 INVOICE_SQL = """
     SELECT f.fatura_id, f.fatura_tarihi, f.parca_toplam,
@@ -245,6 +266,53 @@ def fatura_islemi(servis_id, islem):
     return None, 200
 
 
+def parca_islemi(servis_id, islem):
+    if islem == "parca_ekle":
+        parca_id = request.form.get("parca_id", "").strip()
+        adet_metni = request.form.get("adet", "").strip()
+        istek = request.form.get("parca_istegi", "")
+        if not 1 <= len(parca_id) <= 120 or not re.fullmatch(r"[0-9a-f]{32}", istek):
+            return "Bir parça seç. Gerekirse sayfayı yenile.", 400
+        if not re.fullmatch(r"[0-9]{1,10}", adet_metni) or not 1 <= int(adet_metni) <= 2147483647:
+            return "Geçerli bir adet yaz.", 400
+    else:
+        kullanim_id = request.form.get("kullanim_id", "")
+        if not 1 <= len(kullanim_id) <= 120:
+            return "Kaldırılacak parça kaydı geçersiz.", 400
+
+    try:
+        with baglan() as conn:
+            if islem == "parca_ekle":
+                sonuc = conn.execute(
+                    'INSERT INTO public."KullanılanParça" '
+                    '("kullanım_id", servis_id, "parça_id", adet, birim_fiyat) '
+                    'SELECT %s, %s, parca_id, %s, satis_fiyati '
+                    'FROM public."YedekParça" WHERE parca_id = %s',
+                    (f"KLM-{istek}", servis_id, int(adet_metni), parca_id),
+                )
+                if sonuc.rowcount == 0:
+                    return "Seçilen parça artık katalogda bulunmuyor.", 409
+            else:
+                sonuc = conn.execute(
+                    'DELETE FROM public."KullanılanParça" WHERE servis_id = %s AND "kullanım_id" = %s',
+                    (servis_id, kullanim_id),
+                )
+                if sonuc.rowcount == 0:
+                    return "Bu serviste kaldırılacak parça kaydı bulunamadı.", 409
+    except psycopg.errors.UniqueViolation:
+        return "Bu parça isteği zaten kaydedildi. Listeyi kontrol edip sayfayı yenile.", 409
+    except psycopg.errors.NoDataFound:
+        abort(404)
+    except psycopg.errors.ForeignKeyViolation:
+        return "Parça veya servis kaydı değişmiş. Sayfayı yenile.", 409
+    except psycopg.errors.RaiseException as exc:
+        mesaj = exc.diag.message_primary
+        if mesaj.startswith("Yetersiz stok:"):
+            return "Stok yetersiz. Güncel stok adedini kontrol et.", 409
+        return mesaj if mesaj in PARCA_HATALARI else "Parça işlemi tamamlanamadı.", 409
+    return None, 200
+
+
 @app.route("/servis/<servis_id>", methods=["GET", "POST"])
 def servis_detayi(servis_id):
     arama = request.args.get("q", "").strip()[:120]
@@ -252,6 +320,7 @@ def servis_detayi(servis_id):
     not_metni = request.form.get("aciklama", "").strip()
     hata = None
     fatura_hatasi = None
+    parca_hatasi = None
     kod = 200
 
     if request.method == "POST":
@@ -264,6 +333,16 @@ def servis_detayi(servis_id):
             if fatura_hatasi is None:
                 return redirect(
                     url_for("servis_detayi", servis_id=servis_id, q=arama or None, _anchor="fatura"),
+                    code=303,
+                )
+        elif islem in ("parca_ekle", "parca_kaldir"):
+            try:
+                parca_hatasi, kod = parca_islemi(servis_id, islem)
+            except psycopg.OperationalError:
+                return DB_YOK, 503
+            if parca_hatasi is None:
+                return redirect(
+                    url_for("servis_detayi", servis_id=servis_id, q=arama or None, _anchor="parcalar"),
                     code=303,
                 )
         elif islem != "durum":
@@ -298,6 +377,12 @@ def servis_detayi(servis_id):
                 abort(404)
             gecmis = conn.execute(HISTORY_SQL, (servis_id,)).fetchall()
             fatura_satirlari = conn.execute(INVOICE_SQL, (servis_id,)).fetchall()
+            kullanilan_parcalar = conn.execute(KULLANILAN_PARCALAR_SQL, (servis_id,)).fetchall()
+            parca_duzenlenebilir = not fatura_satirlari and kayit["durum_id"] != "DRM-05"
+            stok_parcalari = (
+                conn.execute(STOKTAKI_PARCALAR_SQL, (kayit["model_id"],)).fetchall()
+                if parca_duzenlenebilir else []
+            )
             secenekler = conn.execute(
                 'SELECT durum_id, durum_adi FROM public."ServisDurumu" '
                 'WHERE durum_id = ANY(%s) ORDER BY durum_id',
@@ -313,6 +398,9 @@ def servis_detayi(servis_id):
     odeme_istegi = request.form.get("odeme_istegi", "")
     if not re.fullmatch(r"[0-9a-f]{32}", odeme_istegi):
         odeme_istegi = uuid4().hex
+    parca_istegi = request.form.get("parca_istegi", "")
+    if not re.fullmatch(r"[0-9a-f]{32}", parca_istegi):
+        parca_istegi = uuid4().hex
     return render_template(
         "servis_detayi.html", kayit=kayit, gecmis=gecmis,
         secenekler=secenekler, arama=arama, hata=hata,
@@ -320,6 +408,9 @@ def servis_detayi(servis_id):
         fatura=fatura, odemeler=odemeler, odenen=odenen, bakiye=bakiye,
         fatura_hatasi=fatura_hatasi, odeme_turleri=ODEME_TURLERI,
         odeme_istegi=odeme_istegi,
+        kullanilan_parcalar=kullanilan_parcalar, stok_parcalari=stok_parcalari,
+        parca_duzenlenebilir=parca_duzenlenebilir, parca_hatasi=parca_hatasi,
+        parca_istegi=parca_istegi,
     ), kod
 
 
