@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ kayit.servis_id }} · Teknik Servis</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='servis.css') }}">
+</head>
+<body>
+<main>
+  <p><a href="{{ url_for('anasayfa', q=arama or none) }}">← Servis kayıtlarına dön</a></p>
+  <h1>Servis {{ kayit.servis_id }}</h1>
+  <section aria-labelledby="detay">
+    <h2 id="detay">Kayıt bilgileri</h2>
+    <dl>
+      <dt>Durum</dt><dd>{{ kayit.durum_adi }}</dd>
+      <dt>Müşteri</dt><dd>{{ kayit.musteri }}</dd>
+      <dt>Cihaz</dt><dd>{{ kayit.model_adi }} · {{ kayit.seri_no }}</dd>
+      <dt>Teknisyen</dt><dd>{{ kayit.teknisyen }}</dd>
+      <dt>Kategori</dt><dd>{{ kayit.kategori_adi }}</dd>
+      <dt>Arıza</dt><dd>{{ kayit.ariza_aciklamasi }}</dd>
+      <dt>İşçilik</dt><dd>{{ '%.2f'|format(kayit.iscilik)|replace('.', ',') }} TL</dd>
+      <dt>Giriş</dt><dd>{{ kayit.giris_tarihi.strftime('%d.%m.%Y %H:%M') }}</dd>
+    </dl>
+  </section>
+  <section aria-labelledby="durum-baslik">
+    <h2 id="durum-baslik">Servis durumunu güncelle</h2>
+    {% if hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
+    {% if secenekler %}
+      <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none) }}">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <p>
+          <label for="durum">Yeni durum</label>
+          <select id="durum" name="durum" required>
+            <option value="">Seç</option>
+            {% for s in secenekler %}
+              <option value="{{ s.durum_id }}" {% if yeni_durum == s.durum_id %}selected{% endif %}>{{ s.durum_adi }}</option>
+            {% endfor %}
+          </select>
+        </p>
+        <p>
+          <label for="aciklama">İşlem notu</label>
+          <textarea id="aciklama" name="aciklama" rows="3" maxlength="500" required>{{ not_metni }}</textarea>
+        </p>
+        <button>Durumu kaydet</button>
+      </form>
+    {% else %}
+      <p>Bu kayıt için yeni bir durum seçilemiyor.</p>
+    {% endif %}
+  </section>
+  <section aria-labelledby="gecmis">
+    <h2 id="gecmis">İşlem geçmişi</h2>
+    {% if gecmis %}
+      <div class="tablo">
+        <table aria-label="Durum değişiklikleri">
+          <thead><tr><th>Tarih</th><th>Durum</th><th>İşlem notu</th></tr></thead>
+          <tbody>
+          {% for g in gecmis %}
+            <tr>
+              <td>{{ g.islem_tarihi.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+              <td>{{ g.durum_adi }}</td>
+              <td class="gecmis-notu">{{ g.aciklama }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>Bu kayıt için işlem geçmişi yok.</p>
+    {% endif %}
+  </section>
+</main>
+</body>
+</html>

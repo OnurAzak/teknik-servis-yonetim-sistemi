@@ -1,4 +1,4 @@
-"""Teknik Servis: servis kaydı arama ve açma ekranı."""
+"""Teknik Servis: servis kayıtları, durum güncelleme ve geçmiş."""
 
 import hmac
 import os
@@ -56,6 +56,44 @@ CATEGORY_SQL = """
 """
 
 
+DETAIL_SQL = """
+    SELECT s.servis_id, s.ariza_aciklamasi, s.giris_tarihi, s.durum_id,
+           s."iscilik_ücreti" AS iscilik, d.seri_no, m.model_adi,
+           k."AD" || ' ' || k."Soyad" AS musteri,
+           kp."AD" || ' ' || kp."Soyad" AS teknisyen,
+           a.kategori_adi, ds.durum_adi
+    FROM public."ServisKaydi" s
+    JOIN public."Cihaz" d ON d.cihaz_id = s.cihaz_id
+    JOIN public."Model" m ON m.model_id = d.model_id
+    JOIN public."Kisi" k ON k."Kisi_id" = d.musteri_id
+    JOIN public."Kisi" kp ON kp."Kisi_id" = s.teknisyen_id
+    JOIN public."ArizaKategori" a ON a.kategori_id = s.kategori_id
+    JOIN public."ServisDurumu" ds ON ds.durum_id = s.durum_id
+    WHERE s.servis_id = %s
+"""
+
+HISTORY_SQL = """
+    SELECT g.islem_tarihi, g."açıklama" AS aciklama, ds.durum_adi
+    FROM public."ServisIslemGeçmişi" g
+    JOIN public."ServisDurumu" ds ON ds.durum_id = g.durum_id
+    WHERE g.servis_id = %s
+    ORDER BY g.islem_tarihi DESC, g."geçmiş_id" DESC
+"""
+
+# Bu liste yalnızca form seçeneklerini belirler; geçişi PostgreSQL doğrular.
+FORM_GECISLERI = {
+    "DRM-01": ["DRM-02"],
+    "DRM-02": ["DRM-03", "DRM-04"],
+    "DRM-03": ["DRM-02", "DRM-04"],
+    "DRM-04": ["DRM-05"],
+}
+
+DB_YOK = (
+    "Veritabanına bağlanılamadı. Proje dizininde "
+    "bash scripts/yerel-db.sh baslat komutunu çalıştır."
+)
+
+
 def baglan():
     # Testlerde bağlantı adresi değiştirilebilir. Normal çalışmada repo betiğiyle
     # aynı soket ve veritabanı kullanılır.
@@ -73,21 +111,24 @@ def baglan():
     )
 
 
-@app.route("/", methods=["GET", "POST"])
-def anasayfa():
+@app.before_request
+def csrf_kontrolu():
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(32)
+    if request.method == "POST" and not hmac.compare_digest(
+        request.form.get("csrf", "").encode(), session["csrf"].encode()
+    ):
+        abort(400)
+
+
+@app.route("/", methods=["GET", "POST"])
+def anasayfa():
     arama = request.args.get("q", "").strip()[:120]
     form = {}
     hata = None
     durum = 200
 
     if request.method == "POST":
-        if not hmac.compare_digest(
-            request.form.get("csrf", "").encode(),
-            session["csrf"].encode(),
-        ):
-            abort(400)
         form = request.form
         aciklama = form.get("ariza", "").strip()
         iscilik = form.get("iscilik", "").strip().replace(",", ".") or "0"
@@ -112,7 +153,7 @@ def anasayfa():
             except psycopg.errors.ForeignKeyViolation:
                 hata = "Seçilen cihaz, teknisyen veya kategori bulunamadı. Seçimleri yenile."
             except psycopg.OperationalError:
-                return "Veritabanına bağlanılamadı. Proje dizininde bash scripts/yerel-db.sh baslat komutunu çalıştır.", 503
+                return DB_YOK, 503
             else:
                 return redirect(url_for("anasayfa", q=servis_id), code=303)
         durum = 400
@@ -124,7 +165,7 @@ def anasayfa():
             teknisyenler = conn.execute(STAFF_SQL).fetchall()
             kategoriler = conn.execute(CATEGORY_SQL).fetchall()
     except psycopg.OperationalError:
-        return "Veritabanına bağlanılamadı. Proje dizininde bash scripts/yerel-db.sh baslat komutunu çalıştır.", 503
+        return DB_YOK, 503
 
     return render_template(
         "servis.html", arama=arama, kayitlar=kayitlar,
@@ -135,6 +176,59 @@ def anasayfa():
         ),
         form=form, hata=hata,
     ), durum
+
+
+@app.route("/servis/<servis_id>", methods=["GET", "POST"])
+def servis_detayi(servis_id):
+    arama = request.args.get("q", "").strip()[:120]
+    yeni_durum = request.form.get("durum", "")
+    not_metni = request.form.get("aciklama", "").strip()
+    hata = None
+    kod = 200
+
+    if request.method == "POST":
+        if not 1 <= len(not_metni) <= 500 or not 1 <= len(yeni_durum) <= 120:
+            hata, kod = "Bir durum seç ve 1–500 karakterlik işlem notu yaz.", 400
+        else:
+            try:
+                with baglan() as conn:
+                    conn.execute(
+                        'CALL public."sp_ServisDurumGuncelle"(%s, %s, %s, %s)',
+                        (servis_id, yeni_durum, f"GCM-{uuid4().hex}", not_metni),
+                    )
+            except psycopg.errors.RaiseException as exc:
+                mesaj = exc.diag.message_primary
+                if mesaj == "Teslim için faturanın kapanmış olması gerekir.":
+                    hata = mesaj
+                else:
+                    hata = "Bu durum geçişi yapılamadı. Güncel durumu kontrol edip tekrar dene."
+                kod = 409
+            except psycopg.OperationalError:
+                return DB_YOK, 503
+            else:
+                return redirect(
+                    url_for("servis_detayi", servis_id=servis_id, q=arama or None), code=303
+                )
+
+    try:
+        with baglan() as conn:
+            kayit = conn.execute(DETAIL_SQL, (servis_id,)).fetchone()
+            if kayit is None:
+                abort(404)
+            gecmis = conn.execute(HISTORY_SQL, (servis_id,)).fetchall()
+            secenekler = conn.execute(
+                'SELECT durum_id, durum_adi FROM public."ServisDurumu" '
+                'WHERE durum_id = ANY(%s) ORDER BY durum_id',
+                (FORM_GECISLERI.get(kayit["durum_id"], []),),
+            ).fetchall()
+    except psycopg.OperationalError:
+        return DB_YOK, 503
+
+    return render_template(
+        "servis_detayi.html", kayit=kayit, gecmis=gecmis,
+        secenekler=secenekler, arama=arama, hata=hata,
+        yeni_durum=yeni_durum, not_metni=not_metni,
+    ), kod
 
 
 if __name__ == "__main__":
