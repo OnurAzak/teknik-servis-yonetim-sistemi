@@ -14,6 +14,11 @@ psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f tests/veritabani
 
 İlk komut boş bir demo veritabanı oluşturur. İkinci komut şemayı ve örnek kayıtları tek işlemde yükler; hata olursa yüklemeyi geri alır. Üçüncü komut iş kurallarını kontrol eder ve test kayıtlarını geri alır. Başarılı çalıştırma `Veritabanı kontrolleri geçti.` mesajını verir. SQL dosyası temiz kurulum içindir; önceki sürümün bulunduğu veritabanına yeniden içe aktarmayın.
 
+## Veritabanı modeli
+
+- [Crow’s Foot ER diyagramı](docs/er-diyagrami.svg) · [düzenlenebilir Graphviz kaynağı](docs/er-diyagrami.dot)
+- [Metinsel ilişkisel şema](docs/iliskisel-sema.md)
+
 ## İş kuralları
 
 - `Kisi` üst türdür. `Musteri` ve `Personel` ortak kişi anahtarını kullanır. Bir kişi iki rolü de taşıyabilir.
