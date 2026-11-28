@@ -1,6 +1,6 @@
 # Teknik Servis ve Onarım Yönetim Sistemi
 
-BSM 211 Veritabanı Yönetim Sistemleri dersi projesi. Veritabanı PostgreSQL üzerinde oluşturulur; uygulama bu şemayı ve saklı yordamları kullanır. Bu depoda veritabanı, örnek veriler ve SQL doğrulama dosyası bulunur.
+BSM 211 Veritabanı Yönetim Sistemleri dersi projesi. Veritabanı PostgreSQL üzerinde oluşturulur; uygulama bu şemayı ve saklı yordamları kullanır. Bu depoda servis ekranı, veritabanı şeması, örnek veriler ve SQL doğrulama dosyası bulunur.
 
 ## Yerel geliştirme (Linux)
 
@@ -14,6 +14,18 @@ bash scripts/yerel-db.sh test
 `baslat`, kullanıcı dizini altında projeye ait PostgreSQL sunucusunu ve örnek verili `teknik_servis_demo` veritabanını hazırlar. Sunucu yalnızca yerel soketten dinler. Komutu tekrar çalıştırmak mevcut demo verisini korur. İlk kurulumdaki bağlantı komutu terminalde gösterilir.
 
 `test`, her çalıştırmada şemayı geçici bir veritabanına kurar, SQL testlerini çalıştırır ve o veritabanını kaldırır. Demo verisi testlerden etkilenmez. Sunucuyu kapatmak için `bash scripts/yerel-db.sh dur` çalıştırın.
+
+## Servis ekranı
+
+Yerel veritabanını başlattıktan sonra, proje dizininde:
+
+```sh
+uv venv
+uv pip install -r requirements.txt
+.venv/bin/python app.py
+```
+
+Tarayıcıda [http://127.0.0.1:8000](http://127.0.0.1:8000) adresini aç. Örnek `SRV-01` kaydını arayabilir veya yeni kayıt açabilirsin. Yeni kayıt PostgreSQL’de `sp_YeniServisKaydiAc` yordamını çağırır ve kayıt numarası otomatik üretilir. Uygulama yalnızca yerel bilgisayardan erişilebilir.
 
 ## Başka bir PostgreSQL sunucusuna kurulum
 
