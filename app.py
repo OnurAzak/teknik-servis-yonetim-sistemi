@@ -250,7 +250,32 @@ def csrf_kontrolu():
     if request.method == "POST" and not hmac.compare_digest(
         request.form.get("csrf", "").encode(), session["csrf"].encode()
     ):
-        abort(400)
+        abort(400, description="Form oturumu geçersiz veya süresi dolmuş. Sayfayı yenileyip tekrar dene.")
+    if request.method == "POST" and any("\0" in deger for _, deger in request.form.items(multi=True)):
+        abort(400, description="Formda geçersiz bir karakter var. Girdileri kontrol edip tekrar dene.")
+
+
+@app.errorhandler(400)
+@app.errorhandler(404)
+@app.errorhandler(405)
+@app.errorhandler(413)
+@app.errorhandler(500)
+def istek_hatasi(hata):
+    varsayilan = {
+        400: ("İşlem tamamlanamadı", "Formu veya adresi kontrol edip tekrar dene."),
+        404: ("Sayfa bulunamadı", "Servis listesine dönüp aradığın kaydı kontrol et."),
+        405: ("Bu işlem desteklenmiyor", "Sayfayı yeniden açıp işlemi ilgili formdan başlat."),
+        413: ("Form çok büyük", "Girilen metni kısaltıp formu tekrar gönder."),
+        500: ("Beklenmedik bir hata oluştu", "İşlemi tekrar göndermeden önce ilgili kaydı kontrol et."),
+    }
+    baslik, mesaj = varsayilan[hata.code]
+    if hata.description != type(hata).description:
+        mesaj = hata.description
+    return render_template("hata.html", baslik=baslik, mesaj=mesaj), hata.code
+
+
+def veritabani_hatasi():
+    return render_template("hata.html", baslik="Veritabanı kullanılamıyor", mesaj=DB_YOK), 503
 
 
 def servis_filtresi():
@@ -291,9 +316,10 @@ def anasayfa():
             except psycopg.errors.ForeignKeyViolation:
                 hata = "Seçilen cihaz, teknisyen veya kategori bulunamadı. Seçimleri yenile."
             except psycopg.OperationalError:
-                return DB_YOK, 503
+                return veritabani_hatasi()
             else:
-                return redirect(url_for("anasayfa", q=servis_id), code=303)
+                flash(f"Servis kaydı açıldı. Servis no: {servis_id}.", "servis-listesi")
+                return redirect(url_for("anasayfa", q=servis_id, _anchor="kayitlar"), code=303)
         durum = 400
 
     try:
@@ -305,10 +331,13 @@ def anasayfa():
             teknisyenler = conn.execute(STAFF_SQL).fetchall()
             kategoriler = conn.execute(CATEGORY_SQL).fetchall()
     except psycopg.OperationalError:
-        return DB_YOK, 503
+        return veritabani_hatasi()
 
+    eksikler = [ad for ad, liste in (
+        ("kayıtlı cihaz", cihazlar), ("teknisyen", teknisyenler), ("arıza kategorisi", kategoriler),
+    ) if not liste]
     return render_template(
-        "servis.html", arama=arama, kayitlar=kayitlar, filtre=filtre,
+        "servis.html", eksikler=eksikler, arama=arama, kayitlar=kayitlar, filtre=filtre,
         ozet=ozet, durumlar=durumlar, az_stok_esigi=AZ_STOK_ESIGI,
         secim_listeleri=(
             ("cihaz", "Cihaz", cihazlar),
@@ -393,15 +422,15 @@ def kabul():
     durum = 200
     try:
         if request.method == "POST":
-            if any("\0" in deger for _, deger in request.form.items(multi=True)):
-                abort(400)
             if islem == "musteri":
                 musteri_id, musteri_hatasi, durum = musteri_kaydet(request.form)
                 if musteri_id:
+                    flash("Müşteri kaydedildi ve cihaz formunda seçildi.", "cihaz-formu")
                     return redirect(url_for("kabul", musteri=musteri_id, _anchor="yeni-cihaz"), code=303)
             elif islem == "cihaz":
                 cihaz_id, cihaz_hatasi, durum = cihaz_kaydet(request.form)
                 if cihaz_id:
+                    flash("Cihaz kaydedildi ve yeni servis formunda seçildi.", "servis-formu")
                     return redirect(url_for("anasayfa", cihaz=cihaz_id, _anchor="yeni"), code=303)
             else:
                 abort(400)
@@ -410,7 +439,7 @@ def kabul():
             modeller = conn.execute(MODEL_SQL).fetchall()
             turler = conn.execute(CIHAZ_TURU_SQL).fetchall()
     except psycopg.OperationalError:
-        return DB_YOK, 503
+        return veritabani_hatasi()
 
     cihaz_formu = (
         request.form if islem == "cihaz" else {"musteri": request.args.get("musteri", "")[:120]}
@@ -418,8 +447,11 @@ def kabul():
     musteri_istegi = request.form.get("musteri_istegi", "")
     if not re.fullmatch(r"[0-9a-f]{32}", musteri_istegi):
         musteri_istegi = uuid4().hex
+    eksikler = [ad for ad, liste in (
+        ("kayıtlı müşteri", musteriler), ("cihaz modeli", modeller), ("cihaz türü", turler),
+    ) if not liste]
     return render_template(
-        "kabul.html", musteri_formu=request.form if islem == "musteri" else {},
+        "kabul.html", eksikler=eksikler, musteri_formu=request.form if islem == "musteri" else {},
         cihaz_formu=cihaz_formu, musteri_hatasi=musteri_hatasi, cihaz_hatasi=cihaz_hatasi,
         musteri_tipleri=MUSTERI_TIPLERI, garanti_durumlari=GARANTI_DURUMLARI, musteri_istegi=musteri_istegi,
         cihaz_secimleri=(
@@ -497,8 +529,6 @@ def parca_katalogu():
     hata, durum = None, 200
     try:
         if request.method == "POST":
-            if any("\0" in deger for _, deger in request.form.items(multi=True)):
-                abort(400)
             if islem == "yeni_parca":
                 hata, durum = katalog_parcasi_kaydet(request.form, istek)
             elif islem == "stok_ekle":
@@ -506,7 +536,13 @@ def parca_katalogu():
             else:
                 abort(400)
             if hata is None:
-                flash("Yeni parça kataloğa eklendi." if islem == "yeni_parca" else "Stok girişi kaydedildi.", "katalog")
+                if islem == "yeni_parca":
+                    mesaj = "Yeni parça kataloğa eklendi."
+                elif az_stok and int(request.form["gorunen_stok"]) + int(request.form["adet"]) > AZ_STOK_ESIGI:
+                    mesaj = "Stok girişi kaydedildi. Parça artık az stoklu listesinde görünmüyor."
+                else:
+                    mesaj = "Stok girişi kaydedildi."
+                flash(mesaj, "katalog")
                 return redirect(
                     url_for("parca_katalogu", stok="az" if az_stok and islem == "stok_ekle" else None,
                             _anchor="katalog"), code=303,
@@ -516,10 +552,11 @@ def parca_katalogu():
             modeller = conn.execute(MODEL_SQL).fetchall()
             tedarikciler = conn.execute(TEDARIKCI_SQL).fetchall()
     except psycopg.OperationalError:
-        return DB_YOK, 503
+        return veritabani_hatasi()
 
+    eksikler = [ad for ad, liste in (("parça modeli", modeller), ("tedarikçi", tedarikciler)) if not liste]
     return render_template(
-        "parca_katalogu.html", parcalar=parcalar, hata=hata, islem=islem, azami_stok=AZAMI_STOK,
+        "parca_katalogu.html", eksikler=eksikler, parcalar=parcalar, hata=hata, islem=islem, azami_stok=AZAMI_STOK,
         az_stok=az_stok, az_stok_esigi=AZ_STOK_ESIGI,
         form=request.form if islem == "yeni_parca" else {},
         parca_istegi=istek if re.fullmatch(r"[0-9a-f]{32}", istek) else uuid4().hex,
@@ -642,8 +679,9 @@ def servis_detayi(servis_id):
             try:
                 fatura_hatasi, kod = fatura_islemi(servis_id, islem)
             except psycopg.OperationalError:
-                return DB_YOK, 503
+                return veritabani_hatasi()
             if fatura_hatasi is None:
+                flash("Fatura oluşturuldu." if islem == "fatura_olustur" else "Tahsilat kaydedildi.", "fatura")
                 return redirect(
                     url_for("servis_detayi", servis_id=servis_id, q=arama or None, filtre=filtre or None, _anchor="fatura"),
                     code=303,
@@ -652,8 +690,13 @@ def servis_detayi(servis_id):
             try:
                 parca_hatasi, kod = parca_islemi(servis_id, islem)
             except psycopg.OperationalError:
-                return DB_YOK, 503
+                return veritabani_hatasi()
             if parca_hatasi is None:
+                flash(
+                    "Parça servise eklendi ve stoktan düşüldü."
+                    if islem == "parca_ekle" else "Parça kaldırıldı ve adet stoka iade edildi.",
+                    "parcalar",
+                )
                 return redirect(
                     url_for("servis_detayi", servis_id=servis_id, q=arama or None, filtre=filtre or None, _anchor="parcalar"),
                     code=303,
@@ -677,17 +720,23 @@ def servis_detayi(servis_id):
                     hata = "Bu durum geçişi yapılamadı. Güncel durumu kontrol edip tekrar dene."
                 kod = 409
             except psycopg.OperationalError:
-                return DB_YOK, 503
+                return veritabani_hatasi()
             else:
+                flash(
+                    "Cihaz teslim edildi. Teslim fişi hazır."
+                    if yeni_durum == "DRM-05" else "Servis durumu güncellendi ve işlem notu kaydedildi.",
+                    "durum",
+                )
                 return redirect(
-                    url_for("servis_detayi", servis_id=servis_id, q=arama or None, filtre=filtre or None), code=303
+                    url_for("servis_detayi", servis_id=servis_id, q=arama or None,
+                            filtre=filtre or None, _anchor="durum-baslik"), code=303,
                 )
 
     try:
         with baglan() as conn:
             kayit = conn.execute(DETAIL_SQL, (servis_id,)).fetchone()
             if kayit is None:
-                abort(404)
+                abort(404, description="Bu servis kaydı bulunamadı. Servis numarasını kontrol et.")
             gecmis = conn.execute(HISTORY_SQL, (servis_id,)).fetchall()
             fatura_satirlari = conn.execute(INVOICE_SQL, (servis_id,)).fetchall()
             kullanilan_parcalar = conn.execute(KULLANILAN_PARCALAR_SQL, (servis_id,)).fetchall()
@@ -702,9 +751,16 @@ def servis_detayi(servis_id):
                 (FORM_GECISLERI.get(kayit["durum_id"], []),),
             ).fetchall()
     except psycopg.OperationalError:
-        return DB_YOK, 503
+        return veritabani_hatasi()
 
     fatura, odemeler, odenen, bakiye = fatura_ozeti(fatura_satirlari)
+    teslim_engeli = None
+    if kayit["durum_id"] == "DRM-04":
+        if fatura is None:
+            teslim_engeli = "Cihazı teslim etmek için önce fatura oluştur."
+        elif fatura["odeme_durumu"] not in ("Ödendi", "Ücret Yok"):
+            teslim_engeli = f"Cihazı teslim etmek için kalan {para(bakiye)} tahsilatı kaydet."
+
     odeme_istegi = request.form.get("odeme_istegi", "")
     if not re.fullmatch(r"[0-9a-f]{32}", odeme_istegi):
         odeme_istegi = uuid4().hex
@@ -713,7 +769,7 @@ def servis_detayi(servis_id):
         parca_istegi = uuid4().hex
     return render_template(
         "servis_detayi.html", kayit=kayit, gecmis=gecmis,
-        secenekler=secenekler, arama=arama, filtre=filtre, hata=hata,
+        secenekler=secenekler, teslim_engeli=teslim_engeli, arama=arama, filtre=filtre, hata=hata,
         yeni_durum=yeni_durum, not_metni=not_metni,
         fatura=fatura, odemeler=odemeler, odenen=odenen, bakiye=bakiye,
         fatura_hatasi=fatura_hatasi, odeme_turleri=ODEME_TURLERI,
@@ -729,13 +785,15 @@ def teslim_fisi(servis_id):
     try:
         with baglan() as conn:
             kayit = conn.execute(DETAIL_SQL, (servis_id,)).fetchone()
-            if kayit is None or kayit["durum_id"] != "DRM-05":
-                abort(404)
+            if kayit is None:
+                abort(404, description="Bu servis kaydı bulunamadı. Servis numarasını kontrol et.")
+            if kayit["durum_id"] != "DRM-05":
+                abort(404, description="Teslim fişi ancak cihaz teslim edildikten sonra açılabilir.")
             gecmis = conn.execute(HISTORY_SQL, (servis_id,)).fetchall()
             parcalar = conn.execute(KULLANILAN_PARCALAR_SQL, (servis_id,)).fetchall()
             fatura_satirlari = conn.execute(INVOICE_SQL, (servis_id,)).fetchall()
     except psycopg.OperationalError:
-        return DB_YOK, 503
+        return veritabani_hatasi()
 
     teslim = next((islem for islem in gecmis if islem["durum_id"] == "DRM-05"), None)
     onarim = next((islem for islem in gecmis if islem["durum_id"] == "DRM-04"), None)
@@ -775,7 +833,7 @@ def tahsilat_raporu():
                 TAHSILAT_RAPORU_SQL, {"baslangic": ilk_gun, "bitis": son_gun},
             ).fetchall()
     except psycopg.OperationalError:
-        return DB_YOK, 503
+        return veritabani_hatasi()
 
     odeme_turleri = [satir for satir in satirlar if satir["odeme_turu"] is not None]
     return render_template(

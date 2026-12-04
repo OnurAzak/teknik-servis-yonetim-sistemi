@@ -1,3 +1,4 @@
+{% from 'bildirimler.html' import bildirim %}
 <!doctype html>
 <html lang="tr">
 <head>
@@ -13,8 +14,8 @@
   <section aria-labelledby="tarih-araligi">
     <h2 id="tarih-araligi">Tarih aralığı</h2>
     <p>Başlangıç ve bitiş günleri rapora dahildir.</p>
-    {% if hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
-    <form method="get" action="{{ url_for('tahsilat_raporu') }}">
+    {{ bildirim(hata, 'hata') }}
+    <form method="get" action="{{ url_for('tahsilat_raporu', _anchor='tarih-araligi') }}">
       <div class="form-grid">
         <div><label for="baslangic">Başlangıç</label>
           <input type="date" id="baslangic" name="baslangic" value="{{ baslangic }}" required></div>
@@ -24,6 +25,17 @@
       <div class="actions"><button>Raporu göster</button>
         <a href="{{ url_for('tahsilat_raporu') }}">Bu aya dön</a></div>
     </form>
+    {% if not hata %}
+      {% if not fatura_adedi and not odeme_adedi %}
+        {{ bildirim('Bu tarih aralığında fatura veya ödeme kaydı bulunamadı. Başka bir tarih aralığı seçebilirsin.') }}
+      {% elif not odeme_adedi %}
+        {{ bildirim('Bu tarih aralığında tahsilat yok. Yalnızca kesilen faturalar rapora yansıdı.') }}
+      {% elif not fatura_adedi %}
+        {{ bildirim('Bu tarih aralığında fatura kesilmedi. Raporda yalnızca alınan ödemeler var.') }}
+      {% elif 'baslangic' in request.args %}
+        {{ bildirim('Rapor hazır: ' ~ fatura_adedi ~ ' fatura ve ' ~ odeme_adedi ~ ' ödeme kaydı bulundu.', 'basari') }}
+      {% endif %}
+    {% endif %}
   </section>
   {% if not hata %}
     <section aria-labelledby="rapor-ozeti">
@@ -34,9 +46,9 @@
       </dl>
       <p>Faturalar fatura tarihine, tahsilatlar ödemenin alındığı tarihe göre hesaplanır.</p>
     </section>
-    <section aria-labelledby="odeme-turleri">
-      <h2 id="odeme-turleri">Ödeme türüne göre tahsilat</h2>
-      {% if odeme_turleri %}
+    {% if odeme_turleri %}
+      <section aria-labelledby="odeme-turleri">
+        <h2 id="odeme-turleri">Ödeme türüne göre tahsilat</h2>
         <div class="tablo">
           <table aria-label="Ödeme türüne göre tahsilat">
             <thead><tr><th>Ödeme türü</th><th>Ödeme sayısı</th><th>Tutar</th></tr></thead>
@@ -47,10 +59,8 @@
             </tbody>
           </table>
         </div>
-      {% else %}
-        <p>Bu tarih aralığında tahsilat yok.</p>
-      {% endif %}
-    </section>
+      </section>
+    {% endif %}
   {% endif %}
 </main>
 </body>

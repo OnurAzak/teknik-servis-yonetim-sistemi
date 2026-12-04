@@ -29,7 +29,7 @@ uv pip install -r requirements.txt
 
 Tarayıcıda [http://127.0.0.1:8000](http://127.0.0.1:8000) adresini aç. Örnek `SRV-01` kaydını arayabilir veya yeni kayıt açabilirsin. Yeni kayıt PostgreSQL’de `sp_YeniServisKaydiAc` yordamını çağırır ve kayıt numarası otomatik üretilir. Listede servis numarasına tıklayarak kayıt bilgilerini ve işlem geçmişini görebilirsin. Durumu değiştirmek için yeni durumu seçip işlem notunu yaz. Geçişleri PostgreSQL’deki `sp_ServisDurumGuncelle` yordamı denetler ve geçmişe ekler.
 
-Uygulama yalnızca yerel bilgisayardan erişilebilir.
+Uygulama yalnızca yerel bilgisayardan erişilebilir. Kayıt işlemlerinden sonra ilgili bölümde onay görünür. İşlem yapılamadığında veya arama boş döndüğünde ekran nedeni ve uygun sonraki adımı gösterir.
 
 ### Yeni müşteri ve cihaz kaydı
 
@@ -65,7 +65,7 @@ Cihaz **Teslim Edildi** durumuna geçince servis detayında **Teslim fişini aç
 
 ### Tahsilat raporu
 
-Ana ekrandan **Tahsilat raporu** bağlantısını açıp başlangıç ve bitiş tarihini seç. İki tarih de aralığa dahildir. **Faturalanan tutar** aralıkta oluşturulan faturaları, **Tahsil edilen tutar** ise faturası başka bir tarihte kesilmiş olsa bile aralıkta alınan ödemeleri toplar. Ödemeler ayrıca türlerine göre gösterilir. Sayfa ilk açıldığında bu ayın başından bugüne kadar olan veriler gelir.
+Ana ekrandan **Tahsilat raporu** bağlantısını açıp başlangıç ve bitiş tarihini seç. İki tarih de aralığa dahildir. **Faturalanan tutar** aralıkta oluşturulan faturaları, **Tahsil edilen tutar** ise faturası başka bir tarihte kesilmiş olsa bile aralıkta alınan ödemeleri toplar. Ödemeler ayrıca türlerine göre gösterilir. Seçilen aralıkta fatura veya ödeme kaydı yoksa tarih alanlarının altında açıklama görünür. Sayfa ilk açıldığında bu ayın başından bugüne kadar olan veriler gelir.
 
 ## Başka bir PostgreSQL sunucusuna kurulum
 
@@ -83,6 +83,7 @@ psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f tests/veritabani
 
 - [Crow’s Foot ER diyagramı](docs/er-diyagrami.svg) · [düzenlenebilir Graphviz kaynağı](docs/er-diyagrami.dot)
 - [Metinsel ilişkisel şema](docs/iliskisel-sema.md)
+- [Ekranların incelemesi ve kalan işler](docs/proje-incelemesi.md)
 
 ## İş kuralları
 

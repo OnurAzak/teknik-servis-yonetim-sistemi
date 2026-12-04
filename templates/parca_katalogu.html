@@ -1,3 +1,4 @@
+{% from 'bildirimler.html' import bildirim, basarilar %}
 <!doctype html>
 <html lang="tr">
 <head>
@@ -18,10 +19,8 @@
     {% else %}
       <p><a href="{{ url_for('parca_katalogu', stok='az', _anchor='katalog') }}">Az stoklu parçaları göster</a></p>
     {% endif %}
-    {% for mesaj in get_flashed_messages(category_filter=['katalog']) %}
-      <p role="status">{{ mesaj }}</p>
-    {% endfor %}
-    {% if islem == 'stok_ekle' and hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
+    {{ basarilar('katalog') }}
+    {% if islem == 'stok_ekle' %}{{ bildirim(hata, 'hata') }}{% endif %}
     {% if parcalar %}
       <div class="tablo">
         <table aria-label="Yedek parçalar">
@@ -51,7 +50,7 @@
                       <button aria-label="{{ parca.parca_adi }} için stok ekle">Stok ekle</button>
                     </form>
                   {% else %}
-                    Stok sınırına ulaşıldı.
+                    {{ bildirim('Stok sınırına ulaşıldı. Bu parçaya stok eklenemiyor.') }}
                   {% endif %}
                 </td>
               </tr>
@@ -60,12 +59,15 @@
         </table>
       </div>
     {% else %}
-      <p>{{ 'Az stoklu parça yok.' if az_stok else 'Katalogda henüz parça yok.' }}</p>
+      {{ bildirim('Az stoklu parça yok.' if az_stok else 'Katalogda henüz parça yok. Aşağıdan yeni parça kaydedebilirsin.') }}
     {% endif %}
   </section>
   <section aria-labelledby="yeni-parca">
     <h2 id="yeni-parca">Yeni parça</h2>
-    {% if islem == 'yeni_parca' and hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
+    {% if islem == 'yeni_parca' %}{{ bildirim(hata, 'hata') }}{% endif %}
+    {% if eksikler %}
+      {{ bildirim('Parça kaydetmek için eksik bilgiler: ' ~ eksikler|join(', ') ~ '.') }}
+    {% else %}
     <form method="post" action="{{ url_for('parca_katalogu', stok='az' if az_stok else none, _anchor='yeni-parca') }}">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">
       <input type="hidden" name="islem" value="yeni_parca">
@@ -95,6 +97,7 @@
       </div>
       <button>Parçayı kaydet</button>
     </form>
+    {% endif %}
   </section>
 </main>
 </body>

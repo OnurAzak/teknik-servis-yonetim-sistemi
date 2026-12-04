@@ -1,0 +1,11 @@
+{% macro bildirim(mesaj, tur='bilgi') -%}
+  {% if mesaj %}
+    <p class="bildirim {{ tur }}" role="{{ 'alert' if tur == 'hata' else 'status' }}">{{ mesaj }}</p>
+  {% endif %}
+{%- endmacro %}
+
+{% macro basarilar(bolum) -%}
+  {% for mesaj in get_flashed_messages(category_filter=[bolum]) %}
+    {{ bildirim(mesaj, 'basari') }}
+  {% endfor %}
+{%- endmacro %}

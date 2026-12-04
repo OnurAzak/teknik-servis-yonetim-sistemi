@@ -54,39 +54,56 @@ class ServisAkisiTesti(unittest.TestCase):
             musteri_tipi="Bireysel", musteri_istegi=self.form_istegi(self.sayfa("/kabul"), "musteri_istegi"),
         )
         musteri_id = parse_qs(urlsplit(musteri.location).query)["musteri"][0]
-        self.assertIn(f'value="{musteri_id}" selected', self.sayfa(musteri.location))
+        html = self.sayfa(musteri.location)
+        self.assertIn(f'value="{musteri_id}" selected', html)
+        self.assertIn("Müşteri kaydedildi ve cihaz formunda seçildi.", html)
         cihaz = self.gonder(
             "/kabul", islem="cihaz", musteri=musteri_id, model="MDL-01", tur="TUR-01",
             seri_no=seri, garanti="Garanti Dışı",
         )
         cihaz_id = parse_qs(urlsplit(cihaz.location).query)["cihaz"][0]
-        self.assertIn(f'value="{cihaz_id}" selected', self.sayfa(cihaz.location))
+        html = self.sayfa(cihaz.location)
+        self.assertIn(f'value="{cihaz_id}" selected', html)
+        self.assertIn("Cihaz kaydedildi ve yeni servis formunda seçildi.", html)
         servis = self.gonder(
             "/", cihaz=cihaz_id, personel="K-03", kategori="KTG-01", ariza="Şarj olmuyor", iscilik="1000",
         )
         servis_id = parse_qs(urlsplit(servis.location).query)["q"][0]
         detay = f"/servis/{servis_id}"
+        self.assertIn(f"Servis kaydı açıldı. Servis no: {servis_id}.", self.sayfa(servis.location))
+        self.assertNotIn("Servis kaydı açıldı.", self.sayfa(servis.location))
         self.assertIn(seri, self.sayfa(detay))
 
         parca = self.form_istegi(self.sayfa("/parcalar"), "parca_istegi")
         parca_id = f"PRC-{parca}"
-        self.gonder(
+        katalog = self.gonder(
             "/parcalar", islem="yeni_parca", parca_istegi=parca, parca_adi=f"Şarj soketi {seri}",
             model="MDL-01", tedarikci="TDR-01", baslangic="0", alis="200", satis="350",
         )
+        self.assertIn("Yeni parça kataloğa eklendi.", self.sayfa(katalog.location))
         self.assertNotIn(f'value="{parca_id}"', self.sayfa(detay))
         self.assertIn(f"Şarj soketi {seri}", self.sayfa("/parcalar?stok=az"))
         stok_girisi = dict(islem="stok_ekle", parca_id=parca_id, gorunen_stok="0", adet="3")
-        self.gonder("/parcalar", **stok_girisi)
-        self.gonder("/parcalar", 409, **stok_girisi)
+        stoklandi = self.gonder("/parcalar?stok=az", **stok_girisi)
+        html = self.sayfa(stoklandi.location)
+        self.assertIn("Parça artık az stoklu listesinde görünmüyor.", html)
+        self.assertNotIn(f"Şarj soketi {seri}", html)
+        tekrar = self.gonder("/parcalar", 409, **stok_girisi)
+        self.assertIn("Stok değişti veya parça artık bulunamıyor.", tekrar.get_data(as_text=True))
         self.assertEqual(self.stok(parca_id), 3)
         self.assertNotIn(f"Şarj soketi {seri}", self.sayfa("/parcalar?stok=az"))
         html = self.sayfa(detay)
         self.assertIn(f'value="{parca_id}"', html)
-        self.gonder(
-            detay, islem="parca_ekle", parca_id=parca_id, adet="1",
-            parca_istegi=self.form_istegi(html, "parca_istegi"),
-        )
+        parca_istegi = self.form_istegi(html, "parca_istegi")
+        eklendi = self.gonder(detay, islem="parca_ekle", parca_id=parca_id, adet="1", parca_istegi=parca_istegi)
+        html = self.sayfa(eklendi.location)
+        self.assertIn("Parça servise eklendi ve stoktan düşüldü.", html)
+        silindi = self.gonder(detay, islem="parca_kaldir", kullanim_id=f"KLM-{parca_istegi}")
+        html = self.sayfa(silindi.location)
+        self.assertIn("Parça kaldırıldı ve adet stoka iade edildi.", html)
+        self.assertEqual(self.stok(parca_id), 3)
+        self.gonder(detay, islem="parca_ekle", parca_id=parca_id, adet="1",
+                    parca_istegi=self.form_istegi(html, "parca_istegi"))
         self.assertEqual(self.stok(parca_id), 2)
         self.gonder(detay, durum="DRM-02", aciklama="Arıza tespit edildi.")
         self.assertIn(f"Şarj soketi {seri}", self.sayfa("/parcalar?stok=az"))
@@ -98,33 +115,48 @@ class ServisAkisiTesti(unittest.TestCase):
         self.assertNotIn(detay, self.sayfa(f"/?q={seri}&filtre=DRM-01"))
         self.assertIn(detay, self.sayfa(f"/?q={seri}&filtre=aktif"))
         gecis = self.gonder(filtreli_detay, durum="DRM-04", aciklama="Onarım tamamlandı.")
-        self.assertEqual(gecis.location, filtreli_detay)
-        self.assertNotIn(detay, self.sayfa(filtreli_liste))
-        self.gonder(detay, islem="fatura_olustur")
-        html = self.sayfa(detay)
+        self.assertEqual(gecis.location, f"{filtreli_detay}#durum-baslik")
+        html = self.sayfa(gecis.location)
+        self.assertIn("Servis durumu güncellendi", html)
+        self.assertIn("Cihazı teslim etmek için önce fatura oluştur.", html)
+        self.assertIn("seçili filtreye uyan servis yok", self.sayfa(filtreli_liste))
+        fatura = self.gonder(detay, islem="fatura_olustur")
+        html = self.sayfa(fatura.location)
+        self.assertIn("Fatura oluşturuldu.", html)
+        self.assertIn("Cihazı teslim etmek için kalan 1350,00 TL tahsilatı kaydet.", html)
+        self.assertNotIn('value="DRM-05"', html)
         self.assertIn("<dt>Fatura toplamı</dt><dd>1350,00 TL</dd>", html)
         self.assertNotIn('name="kullanim_id"', html)
         self.assertIn(detay, self.sayfa(f"/?q={seri}&filtre=tahsilat"))
         self.gonder(detay, 409, durum="DRM-05", aciklama="Teslim denemesi.")
         fis = f"{detay}/teslim-fisi"
         self.assertNotIn(fis, html)
-        self.assertEqual(self.client.get(fis).status_code, 404)
+        fis_yaniti = self.client.get(fis)
+        self.assertEqual(fis_yaniti.status_code, 404)
+        self.assertIn("Teslim fişi ancak cihaz teslim edildikten sonra açılabilir.", fis_yaniti.get_data(as_text=True))
 
         odeme = dict(islem="odeme_al", odeme_turu="Nakit", odeme_istegi=self.form_istegi(html, "odeme_istegi"))
-        self.gonder(detay, 409, tutar="1350,01", **odeme)
-        self.gonder(detay, tutar="500", **odeme)
-        html = self.sayfa(detay)
+        reddedilen = self.gonder(detay, 409, tutar="1350,01", **odeme).get_data(as_text=True)
+        self.assertIn("Tahsilat toplamı fatura tutarını aşamaz.", reddedilen)
+        self.assertNotIn("Tahsilat kaydedildi.", reddedilen)
+        tahsilat = self.gonder(detay, tutar="500", **odeme)
+        html = self.sayfa(tahsilat.location)
+        self.assertIn("Tahsilat kaydedildi.", html)
         self.assertIn("<dt>Kalan bakiye</dt><dd>850,00 TL</dd>", html)
         self.gonder(
             detay, islem="odeme_al", odeme_turu="Kredi Kartı", tutar="850",
             odeme_istegi=self.form_istegi(html, "odeme_istegi"),
         )
-        self.assertIn("<dt>Kalan bakiye</dt><dd>0,00 TL</dd>", self.sayfa(detay))
+        html = self.sayfa(detay)
+        self.assertIn("<dt>Kalan bakiye</dt><dd>0,00 TL</dd>", html)
+        self.assertIn('value="DRM-05"', html)
         self.assertNotIn(detay, self.sayfa(f"/?q={seri}&filtre=tahsilat"))
-        self.gonder(detay, durum="DRM-05", aciklama="Cihaz teslim edildi.")
+        teslim = self.gonder(detay, durum="DRM-05", aciklama="Cihaz teslim edildi.")
+        html = self.sayfa(teslim.location)
+        self.assertIn("Cihaz teslim edildi. Teslim fişi hazır.", html)
         self.assertNotIn(detay, self.sayfa(f"/?q={seri}&filtre=aktif"))
-        self.assertIn("<dt>Durum</dt><dd>Teslim Edildi</dd>", self.sayfa(detay))
-        self.assertIn(fis, self.sayfa(detay))
+        self.assertIn("<dt>Durum</dt><dd>Teslim Edildi</dd>", html)
+        self.assertIn(fis, html)
         teslim_fisi = self.sayfa(fis)
         for bilgi in (
             "Servis teslim fişi", "Deneme Müşterisi", seri, "Onarım tamamlandı.",
@@ -169,15 +201,34 @@ class ServisAkisiTesti(unittest.TestCase):
         self.assertIn("<dt>Faturalanan tutar</dt><dd>1000,00 TL · 1 fatura</dd>", ocak)
         self.assertIn("<dt>Tahsil edilen tutar</dt><dd>0,00 TL · 0 ödeme</dd>", ocak)
         self.assertIn("Bu tarih aralığında tahsilat yok.", ocak)
+        self.assertLess(ocak.index("Bu tarih aralığında tahsilat yok."), ocak.index("Dönem özeti"))
         subat = self.sayfa(f"{yol}?baslangic=2031-02-01&bitis=2031-02-28")
         self.assertIn("<dt>Faturalanan tutar</dt><dd>0,00 TL · 0 fatura</dd>", subat)
         self.assertIn("<dt>Tahsil edilen tutar</dt><dd>300,00 TL · 2 ödeme</dd>", subat)
         self.assertIn("<td>Nakit</td><td>1</td><td>200,00 TL</td>", subat)
         self.assertIn("<td>Kredi Kartı</td><td>1</td><td>100,00 TL</td>", subat)
+        self.assertIn("Bu tarih aralığında fatura kesilmedi.", subat)
+        bos = self.sayfa(f"{yol}?baslangic=2031-04-01&bitis=2031-04-30")
+        self.assertIn("Bu tarih aralığında fatura veya ödeme kaydı bulunamadı.", bos)
+        ikisi = self.sayfa(f"{yol}?baslangic=2031-01-31&bitis=2031-02-28")
+        self.assertIn("Rapor hazır: 1 fatura ve 2 ödeme kaydı bulundu.", ikisi)
         for aralik in (
             "baslangic=2031-02-30&bitis=2031-03-01",
             "baslangic=2031-03-01&bitis=2031-02-28",
             "baslangic=2031-02-01",
         ):
             with self.subTest(aralik=aralik):
-                self.assertEqual(self.client.get(f"{yol}?{aralik}").status_code, 400)
+                yanit = self.client.get(f"{yol}?{aralik}")
+                self.assertEqual(yanit.status_code, 400)
+                self.assertIn('role="alert"', yanit.get_data(as_text=True))
+
+    def test_istek_hatalari_kullaniciya_aciklanir(self):
+        istekler = (
+            (self.client.post("/kabul", data={"islem": "cihaz"}), 400, "Form oturumu geçersiz"),
+            (self.client.get("/servis/bulunmayan-servis"), 404, "Bu servis kaydı bulunamadı."),
+            (self.client.post("/", data={"ariza": "a" * 17000}), 413, "Form çok büyük"),
+        )
+        for yanit, kod, mesaj in istekler:
+            with self.subTest(kod=kod):
+                self.assertEqual(yanit.status_code, kod)
+                self.assertIn(mesaj, yanit.get_data(as_text=True))
