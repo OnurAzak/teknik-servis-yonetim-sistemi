@@ -10,6 +10,9 @@
 <main>
   <p><a href="{{ url_for('anasayfa', q=arama or none, filtre=filtre or none) }}">← Servis kayıtlarına dön</a></p>
   <h1>Servis {{ kayit.servis_id }}</h1>
+  {% if kayit.durum_id == 'DRM-05' %}
+    <p><a href="{{ url_for('teslim_fisi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none) }}">Teslim fişini aç</a></p>
+  {% endif %}
   <section aria-labelledby="detay">
     <h2 id="detay">Kayıt bilgileri</h2>
     <dl>

@@ -141,7 +141,7 @@ DETAIL_SQL = """
 """
 
 HISTORY_SQL = """
-    SELECT g.islem_tarihi, g."açıklama" AS aciklama, ds.durum_adi
+    SELECT g.islem_tarihi, g.durum_id, g."açıklama" AS aciklama, ds.durum_adi
     FROM public."ServisIslemGeçmişi" g
     JOIN public."ServisDurumu" ds ON ds.durum_id = g.durum_id
     WHERE g.servis_id = %s
@@ -598,6 +598,14 @@ def parca_islemi(servis_id, islem):
     return None, 200
 
 
+def fatura_ozeti(fatura_satirlari):
+    fatura = fatura_satirlari[0] if fatura_satirlari else None
+    odemeler = [satir for satir in fatura_satirlari if satir["odeme_id"] is not None]
+    odenen = sum((satir["odenen_tutar"] for satir in odemeler), Decimal("0.00"))
+    bakiye = fatura["toplam"] - odenen if fatura is not None else None
+    return fatura, odemeler, odenen, bakiye
+
+
 @app.route("/servis/<servis_id>", methods=["GET", "POST"])
 def servis_detayi(servis_id):
     arama = request.args.get("q", "").replace("\0", "").strip()[:120]
@@ -677,10 +685,7 @@ def servis_detayi(servis_id):
     except psycopg.OperationalError:
         return DB_YOK, 503
 
-    fatura = fatura_satirlari[0] if fatura_satirlari else None
-    odemeler = [satir for satir in fatura_satirlari if satir["odeme_id"] is not None]
-    odenen = sum((satir["odenen_tutar"] for satir in odemeler), Decimal("0.00"))
-    bakiye = fatura["toplam"] - odenen if fatura is not None else None
+    fatura, odemeler, odenen, bakiye = fatura_ozeti(fatura_satirlari)
     odeme_istegi = request.form.get("odeme_istegi", "")
     if not re.fullmatch(r"[0-9a-f]{32}", odeme_istegi):
         odeme_istegi = uuid4().hex
@@ -698,6 +703,29 @@ def servis_detayi(servis_id):
         parca_duzenlenebilir=parca_duzenlenebilir, parca_hatasi=parca_hatasi,
         parca_istegi=parca_istegi,
     ), kod
+
+
+@app.get("/servis/<servis_id>/teslim-fisi")
+def teslim_fisi(servis_id):
+    try:
+        with baglan() as conn:
+            kayit = conn.execute(DETAIL_SQL, (servis_id,)).fetchone()
+            if kayit is None or kayit["durum_id"] != "DRM-05":
+                abort(404)
+            gecmis = conn.execute(HISTORY_SQL, (servis_id,)).fetchall()
+            parcalar = conn.execute(KULLANILAN_PARCALAR_SQL, (servis_id,)).fetchall()
+            fatura_satirlari = conn.execute(INVOICE_SQL, (servis_id,)).fetchall()
+    except psycopg.OperationalError:
+        return DB_YOK, 503
+
+    teslim = next((islem for islem in gecmis if islem["durum_id"] == "DRM-05"), None)
+    onarim = next((islem for islem in gecmis if islem["durum_id"] == "DRM-04"), None)
+    fatura, odemeler, odenen, bakiye = fatura_ozeti(fatura_satirlari)
+    return render_template(
+        "teslim_fisi.html", kayit=kayit, teslim=teslim, onarim=onarim,
+        parcalar=parcalar, fatura=fatura, odemeler=odemeler, odenen=odenen, bakiye=bakiye,
+        arama=request.args.get("q", "").replace("\0", "").strip()[:120], filtre=servis_filtresi(),
+    )
 
 
 if __name__ == "__main__":

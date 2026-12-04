@@ -22,3 +22,13 @@ dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .ozet-karti { display: block; padding: .8rem; color: #19498f; background: #edf2fa; border: 1px solid #d7dee8; border-radius: .4rem; overflow-wrap: anywhere; }
 .ozet-karti strong, .ozet-karti small { display: block; color: #1d2939; }
 .ozet-karti strong { font-size: 1.35rem; }
+
+@media print {
+  body.teslim-fisi { color: #000; background: white; font-size: 10pt; }
+  .teslim-fisi main { max-width: none; padding: 0; }
+  .teslim-fisi .yalniz-ekran { display: none; }
+  .teslim-fisi section { border: 0; border-radius: 0; padding: 0; }
+  .teslim-fisi h2 { break-after: avoid; }
+  .teslim-fisi tr { break-inside: avoid; }
+  .teslim-fisi th { background: white; }
+}

@@ -59,6 +59,10 @@ Servis detayında kayıt **Onarıldı** durumuna geldiğinde **Fatura oluştur**
 
 **Tahsilatı kaydet** formu, alınan ödemeyi kaydeder ve kalan bakiyeyi günceller. Kısmi ödeme yapılabilir. Fatura tamamen ödendiğinde veya ücret sıfır olduğunda cihaz teslim edilebilir. Ödeme geçmişi aynı servis detayında görünür.
 
+### Yazdırılabilir teslim fişi
+
+Cihaz **Teslim Edildi** durumuna geçince servis detayında **Teslim fişini aç** bağlantısı görünür. Fişte cihaz, onarım ve teslim notları, kullanılan parçalar ve ödeme özeti yer alır. **Yazdır** ile tarayıcının yazdırma penceresini açıp kâğıda veya PDF olarak kaydedebilirsin.
+
 ## Başka bir PostgreSQL sunucusuna kurulum
 
 PostgreSQL **18.7** ve **19.0** ile doğrulandı. Komutları bağlantı yetkisi olan PostgreSQL kullanıcısıyla, repo dizininde çalıştırın. `postgres` yerine gerekiyorsa kendi kullanıcı adınızı yazın.

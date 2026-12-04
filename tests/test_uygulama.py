@@ -106,6 +106,9 @@ class ServisAkisiTesti(unittest.TestCase):
         self.assertNotIn('name="kullanim_id"', html)
         self.assertIn(detay, self.sayfa(f"/?q={seri}&filtre=tahsilat"))
         self.gonder(detay, 409, durum="DRM-05", aciklama="Teslim denemesi.")
+        fis = f"{detay}/teslim-fisi"
+        self.assertNotIn(fis, html)
+        self.assertEqual(self.client.get(fis).status_code, 404)
 
         odeme = dict(islem="odeme_al", odeme_turu="Nakit", odeme_istegi=self.form_istegi(html, "odeme_istegi"))
         self.gonder(detay, 409, tutar="1350,01", **odeme)
@@ -121,3 +124,12 @@ class ServisAkisiTesti(unittest.TestCase):
         self.gonder(detay, durum="DRM-05", aciklama="Cihaz teslim edildi.")
         self.assertNotIn(detay, self.sayfa(f"/?q={seri}&filtre=aktif"))
         self.assertIn("<dt>Durum</dt><dd>Teslim Edildi</dd>", self.sayfa(detay))
+        self.assertIn(fis, self.sayfa(detay))
+        teslim_fisi = self.sayfa(fis)
+        for bilgi in (
+            "Servis teslim fişi", "Deneme Müşterisi", seri, "Onarım tamamlandı.",
+            "Cihaz teslim edildi.", f"Şarj soketi {seri}", "1350,00 TL",
+            "500,00 TL", "850,00 TL", "0,00 TL",
+        ):
+            with self.subTest(fiste=bilgi):
+                self.assertIn(bilgi, teslim_fisi)
