@@ -15,6 +15,8 @@ bash scripts/yerel-db.sh test
 
 `test`, her çalıştırmada şemayı geçici bir veritabanına kurar, SQL testlerini çalıştırır ve o veritabanını kaldırır. Demo verisi testlerden etkilenmez. Sunucuyu kapatmak için `bash scripts/yerel-db.sh dur` çalıştırın.
 
+Python ortamını kurduktan sonra `bash scripts/yerel-db.sh test-tumu` ile SQL kontrollerinin ardından müşteri kabulü, stok, fatura, tahsilat ve teslim akışını aynı geçici veritabanında sınayabilirsin. GitHub Actions bu kontrolleri PostgreSQL 18 üzerinde `main` dalına açılan PR'larda ve `main` güncellemelerinde çalıştırır.
+
 ## Servis ekranı
 
 Yerel veritabanını başlattıktan sonra, proje dizininde:

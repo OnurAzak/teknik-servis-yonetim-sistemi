@@ -4,8 +4,8 @@ umask 077
 
 action="${1:-}"
 case "$action" in
-    baslat|test|dur) ;;
-    *) printf 'Kullanım: bash scripts/yerel-db.sh {baslat|test|dur}\n' >&2; exit 2 ;;
+    baslat|test|test-tumu|dur) ;;
+    *) printf 'Kullanım: bash scripts/yerel-db.sh {baslat|test|test-tumu|dur}\n' >&2; exit 2 ;;
 esac
 
 for command_name in postgres initdb pg_ctl psql createdb dropdb; do
@@ -25,6 +25,10 @@ if [[ "$server_version" != "postgres (PostgreSQL) 18."* && "$server_version" != 
 fi
 
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ "$action" == test-tumu && ! -x "$repo_dir/.venv/bin/python" ]]; then
+    printf 'Uygulama testinden önce proje dizininde uv venv ve uv pip install -r requirements.txt çalıştır.\n' >&2
+    exit 1
+fi
 db_dir="${XDG_DATA_HOME:-$HOME/.local/share}/teknik-servis/postgresql"
 data_dir="$db_dir/data"
 port=55433
@@ -79,4 +83,9 @@ else
     trap 'dropdb "${db_args[@]}" --maintenance-db=postgres "$test_db"' EXIT
     load_schema "$test_db"
     psql "${psql_args[@]}" -q -o /dev/null -d "$test_db" -f "$repo_dir/tests/veritabani.sql"
+    if [[ "$action" == test-tumu ]]; then
+        cd -- "$repo_dir"
+        PGHOST="$db_dir" PGPORT="$port" PGUSER="$db_user" TEKNIK_SERVIS_TEST_DSN="dbname=$test_db" \
+            .venv/bin/python -m unittest discover -s tests -v
+    fi
 fi
