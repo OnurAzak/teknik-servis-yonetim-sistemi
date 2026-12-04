@@ -8,7 +8,7 @@
 </head>
 <body>
 <main>
-  <p><a href="{{ url_for('anasayfa', q=arama or none) }}">← Servis kayıtlarına dön</a></p>
+  <p><a href="{{ url_for('anasayfa', q=arama or none, filtre=filtre or none) }}">← Servis kayıtlarına dön</a></p>
   <h1>Servis {{ kayit.servis_id }}</h1>
   <section aria-labelledby="detay">
     <h2 id="detay">Kayıt bilgileri</h2>
@@ -27,7 +27,7 @@
     <h2 id="durum-baslik">Servis durumunu güncelle</h2>
     {% if hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
     {% if secenekler %}
-      <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none) }}">
+      <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none) }}">
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <p>
           <label for="durum">Yeni durum</label>
@@ -67,7 +67,7 @@
                 <td>{{ parca.birim_fiyat | para }}</td><td>{{ parca.toplam | para }}</td>
                 {% if parca_duzenlenebilir %}
                   <td>
-                    <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, _anchor='parcalar') }}">
+                    <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none, _anchor='parcalar') }}">
                       <input type="hidden" name="csrf" value="{{ session.csrf }}">
                       <input type="hidden" name="islem" value="parca_kaldir">
                       <input type="hidden" name="kullanim_id" value="{{ parca.id }}">
@@ -86,7 +86,7 @@
     {% if not parca_duzenlenebilir %}
       <p>Faturalanmış veya teslim edilmiş kayıtta parça eklenemez ya da kaldırılamaz.</p>
     {% elif stok_parcalari %}
-      <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, _anchor='parcalar') }}">
+      <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none, _anchor='parcalar') }}">
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <input type="hidden" name="islem" value="parca_ekle">
         <input type="hidden" name="parca_istegi" value="{{ parca_istegi }}">
@@ -127,7 +127,7 @@
         <dt>Ödeme durumu</dt><dd>{{ fatura.odeme_durumu }}</dd>
       </dl>
       {% if bakiye > 0 and kayit.durum_id != 'DRM-05' %}
-        <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, _anchor='fatura') }}">
+        <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none, _anchor='fatura') }}">
           <input type="hidden" name="csrf" value="{{ session.csrf }}">
           <input type="hidden" name="islem" value="odeme_al">
           <input type="hidden" name="odeme_istegi" value="{{ odeme_istegi }}">
@@ -169,7 +169,7 @@
       {% endif %}
     {% elif kayit.durum_id == 'DRM-04' %}
       <p>Bu servis için henüz fatura oluşturulmadı.</p>
-      <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, _anchor='fatura') }}">
+      <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none, _anchor='fatura') }}">
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <input type="hidden" name="islem" value="fatura_olustur">
         <button>Fatura oluştur</button>

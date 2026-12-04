@@ -10,12 +10,44 @@
 <main>
   <h1>Teknik Servis</h1>
   <p><a href="{{ url_for('parca_katalogu') }}">Yedek parça kataloğu ve stok</a></p>
+  <section aria-labelledby="ozet">
+    <h2 id="ozet">Servis özeti</h2>
+    <div class="ozet-grid">
+      <a class="ozet-karti" href="{{ url_for('anasayfa', filtre='aktif', _anchor='kayitlar') }}">
+        Aktif servisler <strong>{{ ozet.aktif }}</strong>
+      </a>
+      <a class="ozet-karti" href="{{ url_for('anasayfa', filtre='DRM-03', _anchor='kayitlar') }}">
+        Parça bekleyen <strong>{{ ozet.parca_bekleyen }}</strong>
+      </a>
+      <a class="ozet-karti" href="{{ url_for('anasayfa', filtre='tahsilat', _anchor='kayitlar') }}">
+        Kalan tahsilat <strong>{{ ozet.kalan_tahsilat | para }}</strong>
+      </a>
+      <a class="ozet-karti" href="{{ url_for('parca_katalogu', stok='az', _anchor='katalog') }}">
+        Az stoklu parçalar <strong>{{ ozet.az_stok }}</strong><small>{{ az_stok_esigi }} adet ve altı</small>
+      </a>
+    </div>
+  </section>
   <section aria-labelledby="kayitlar">
     <h2 id="kayitlar">Servis kayıtları</h2>
     <form method="get" action="{{ url_for('anasayfa') }}">
-      <label for="q">Servis no, müşteri, cihaz, durum veya arıza açıklaması</label>
-      <input id="q" name="q" value="{{ arama }}" maxlength="120">
-      <div class="actions"><button>Ara</button>{% if arama %}<a href="{{ url_for('anasayfa') }}">Aramayı temizle</a>{% endif %}</div>
+      <div class="form-grid">
+        <div>
+          <label for="q">Servis no, müşteri, cihaz, durum veya arıza açıklaması</label>
+          <input id="q" name="q" value="{{ arama }}" maxlength="120">
+        </div>
+        <div>
+          <label for="filtre">Servis filtresi</label>
+          <select id="filtre" name="filtre">
+            <option value="">Tüm servisler</option>
+            <option value="aktif"{% if filtre == 'aktif' %} selected{% endif %}>Aktif servisler</option>
+            <option value="tahsilat"{% if filtre == 'tahsilat' %} selected{% endif %}>Bakiyesi olan servisler</option>
+            {% for durum in durumlar %}
+              <option value="{{ durum.durum_id }}"{% if filtre == durum.durum_id %} selected{% endif %}>{{ durum.durum_adi }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="actions"><button>Ara</button>{% if arama or filtre %}<a href="{{ url_for('anasayfa', _anchor='kayitlar') }}">Filtreleri temizle</a>{% endif %}</div>
     </form>
     {% if kayitlar %}
       <div class="tablo">
@@ -23,7 +55,7 @@
           <thead><tr><th>Servis no</th><th>Müşteri</th><th>Cihaz</th><th>Arıza</th><th>Durum</th><th>Giriş</th></tr></thead>
           <tbody>
             {% for k in kayitlar %}
-              <tr><td><a href="{{ url_for('servis_detayi', servis_id=k.servis_id, q=arama or none) }}">{{ k.servis_id }}</a></td><td>{{ k.musteri }}</td><td>{{ k.model_adi }} · {{ k.seri_no }}</td>
+              <tr><td><a href="{{ url_for('servis_detayi', servis_id=k.servis_id, q=arama or none, filtre=filtre or none) }}">{{ k.servis_id }}</a></td><td>{{ k.musteri }}</td><td>{{ k.model_adi }} · {{ k.seri_no }}</td>
               <td>{{ k.ariza_aciklamasi }}</td><td>{{ k.durum_adi }}</td><td>{{ k.giris_tarihi.strftime('%d.%m.%Y %H:%M') }}</td></tr>
             {% endfor %}
           </tbody>
@@ -38,7 +70,7 @@
     <h2 id="yeni">Yeni servis kaydı</h2>
     <p><a href="{{ url_for('kabul') }}">Yeni müşteri veya cihaz kaydet</a></p>
     {% if hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
-    <form method="post" action="{{ url_for('anasayfa', q=arama) }}">
+    <form method="post" action="{{ url_for('anasayfa', q=arama or none, filtre=filtre or none) }}">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">
       <div class="form-grid">
         {% for ad, etiket, secenekler in secim_listeleri %}

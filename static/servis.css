@@ -17,3 +17,8 @@ dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: .5rem 1r
 dt { font-weight: 600; }
 dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .gecmis-notu { white-space: pre-wrap; }
+
+.ozet-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+.ozet-karti { display: block; padding: .8rem; color: #19498f; background: #edf2fa; border: 1px solid #d7dee8; border-radius: .4rem; overflow-wrap: anywhere; }
+.ozet-karti strong, .ozet-karti small { display: block; color: #1d2939; }
+.ozet-karti strong { font-size: 1.35rem; }

@@ -37,6 +37,10 @@ Uygulama yalnızca yerel bilgisayardan erişilebilir.
 
 Cihaz kaydolduğunda servis formu açılır ve yeni cihaz seçili gelir. Bir modelde aynı seri numarasını ikinci kez kaydetmek yerine mevcut cihazı seç. Bu ekran mevcut veritabanı şemasıyla çalışır.
 
+### Servis özeti ve filtreler
+
+Ana ekranda aktif servis sayısı, parça bekleyen servisler, faturalardan kalan tahsilat ve az stoklu parçalar görünür. Bir karta tıklayarak ilgili listeye geçebilirsin. Servis listesinde metin aramasını durum filtresiyle birleştirebilirsin. Az stok filtresi 0–2 adet kalan parçaları gösterir.
+
 ### Yedek parça kataloğu ve stok
 
 Ana ekrandaki **Yedek parça kataloğu ve stok** bağlantısını aç. Katalogda parçanın modeli, tedarikçisi, stok adedi, alış ve satış fiyatı görünür. **Yeni parça** formunda mevcut model ve tedarikçiyi seçerek yeni parça kaydedebilirsin. Başlangıç stoku sıfır olabilir; parça ancak stok eklenince uyumlu servis kayıtlarında seçilebilir.

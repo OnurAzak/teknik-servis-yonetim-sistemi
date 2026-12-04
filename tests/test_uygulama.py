@@ -75,10 +75,12 @@ class ServisAkisiTesti(unittest.TestCase):
             model="MDL-01", tedarikci="TDR-01", baslangic="0", alis="200", satis="350",
         )
         self.assertNotIn(f'value="{parca_id}"', self.sayfa(detay))
+        self.assertIn(f"Şarj soketi {seri}", self.sayfa("/parcalar?stok=az"))
         stok_girisi = dict(islem="stok_ekle", parca_id=parca_id, gorunen_stok="0", adet="3")
         self.gonder("/parcalar", **stok_girisi)
         self.gonder("/parcalar", 409, **stok_girisi)
         self.assertEqual(self.stok(parca_id), 3)
+        self.assertNotIn(f"Şarj soketi {seri}", self.sayfa("/parcalar?stok=az"))
         html = self.sayfa(detay)
         self.assertIn(f'value="{parca_id}"', html)
         self.gonder(
@@ -87,11 +89,22 @@ class ServisAkisiTesti(unittest.TestCase):
         )
         self.assertEqual(self.stok(parca_id), 2)
         self.gonder(detay, durum="DRM-02", aciklama="Arıza tespit edildi.")
-        self.gonder(detay, durum="DRM-04", aciklama="Onarım tamamlandı.")
+        self.assertIn(f"Şarj soketi {seri}", self.sayfa("/parcalar?stok=az"))
+        self.gonder(detay, durum="DRM-03", aciklama="Parça bekleniyor.")
+        filtreli_liste = f"/?q={seri}&filtre=DRM-03"
+        filtreli_detay = f"{detay}?q={seri}&filtre=DRM-03"
+        self.assertIn(filtreli_detay.replace("&", "&amp;"), self.sayfa(filtreli_liste))
+        self.assertIn(filtreli_liste.replace("&", "&amp;"), self.sayfa(filtreli_detay))
+        self.assertNotIn(detay, self.sayfa(f"/?q={seri}&filtre=DRM-01"))
+        self.assertIn(detay, self.sayfa(f"/?q={seri}&filtre=aktif"))
+        gecis = self.gonder(filtreli_detay, durum="DRM-04", aciklama="Onarım tamamlandı.")
+        self.assertEqual(gecis.location, filtreli_detay)
+        self.assertNotIn(detay, self.sayfa(filtreli_liste))
         self.gonder(detay, islem="fatura_olustur")
         html = self.sayfa(detay)
         self.assertIn("<dt>Fatura toplamı</dt><dd>1350,00 TL</dd>", html)
         self.assertNotIn('name="kullanim_id"', html)
+        self.assertIn(detay, self.sayfa(f"/?q={seri}&filtre=tahsilat"))
         self.gonder(detay, 409, durum="DRM-05", aciklama="Teslim denemesi.")
 
         odeme = dict(islem="odeme_al", odeme_turu="Nakit", odeme_istegi=self.form_istegi(html, "odeme_istegi"))
@@ -104,5 +117,7 @@ class ServisAkisiTesti(unittest.TestCase):
             odeme_istegi=self.form_istegi(html, "odeme_istegi"),
         )
         self.assertIn("<dt>Kalan bakiye</dt><dd>0,00 TL</dd>", self.sayfa(detay))
+        self.assertNotIn(detay, self.sayfa(f"/?q={seri}&filtre=tahsilat"))
         self.gonder(detay, durum="DRM-05", aciklama="Cihaz teslim edildi.")
+        self.assertNotIn(detay, self.sayfa(f"/?q={seri}&filtre=aktif"))
         self.assertIn("<dt>Durum</dt><dd>Teslim Edildi</dd>", self.sayfa(detay))

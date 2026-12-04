@@ -30,9 +30,35 @@ LIST_SQL = """
     JOIN public."Kisi" k ON k."Kisi_id" = d.musteri_id
     JOIN public."ServisDurumu" ds ON ds.durum_id = s.durum_id
     WHERE strpos(lower(concat_ws(' ', s.servis_id, s.ariza_aciklamasi,
-                 k."AD", k."Soyad", m.model_adi, d.seri_no, ds.durum_adi)), lower(%s)) > 0
+                 k."AD", k."Soyad", m.model_adi, d.seri_no, ds.durum_adi)), lower(%(arama)s)) > 0
+      AND CASE %(filtre)s
+        WHEN '' THEN true
+        WHEN 'aktif' THEN s.durum_id <> 'DRM-05'
+        WHEN 'tahsilat' THEN EXISTS (
+            SELECT 1 FROM public."Fatura" f
+            WHERE f.servis_id = s.servis_id
+              AND f."ödeme_durumu" IN ('Ödenmedi', 'Kısmi Ödendi')
+        )
+        ELSE s.durum_id = %(filtre)s
+      END
     ORDER BY s.giris_tarihi DESC, s.servis_id DESC
     LIMIT 100
+"""
+
+OZET_SQL = """
+    SELECT
+        (SELECT count(*) FROM public."ServisKaydi" WHERE durum_id <> 'DRM-05') AS aktif,
+        (SELECT count(*) FROM public."ServisKaydi" WHERE durum_id = 'DRM-03') AS parca_bekleyen,
+        (SELECT COALESCE(sum(f."genel_ödeme" - COALESCE((
+            SELECT sum(o.odenen_tutar) FROM public."Odeme" o WHERE o.fatura_id = f.fatura_id
+        ), 0)), 0)
+         FROM public."Fatura" f
+         WHERE f."ödeme_durumu" IN ('Ödenmedi', 'Kısmi Ödendi')) AS kalan_tahsilat,
+        (SELECT count(*) FROM public."YedekParça" WHERE stok_adedi <= %s) AS az_stok
+"""
+
+DURUM_LISTESI_SQL = """
+    SELECT durum_id, durum_adi FROM public."ServisDurumu" ORDER BY durum_id
 """
 
 DEVICE_SQL = """
@@ -75,9 +101,11 @@ PARCA_KATALOGU_SQL = """
     FROM public."YedekParça" p
     JOIN public."Model" m ON m.model_id = p.model_id
     JOIN public."Tedarikci" t ON t.tedarikci_id = p."tedarikçi_id"
+    WHERE (%s::integer IS NULL OR p.stok_adedi <= %s)
     ORDER BY m.model_adi, p.parca_adi, p.parca_id
 """
 
+AZ_STOK_ESIGI = 2
 AZAMI_STOK = 2_147_483_647  # PostgreSQL integer alanının üst sınırı.
 
 STAFF_SQL = """
@@ -206,9 +234,15 @@ def csrf_kontrolu():
         abort(400)
 
 
+def servis_filtresi():
+    filtre = request.args.get("filtre", "")
+    return filtre if filtre in ("aktif", "tahsilat", *FORM_GECISLERI, "DRM-05") else ""
+
+
 @app.route("/", methods=["GET", "POST"])
 def anasayfa():
-    arama = request.args.get("q", "").strip()[:120]
+    arama = request.args.get("q", "").replace("\0", "").strip()[:120]
+    filtre = servis_filtresi()
     form = {"cihaz": request.args.get("cihaz", "")[:120]}
     hata = None
     durum = 200
@@ -245,7 +279,9 @@ def anasayfa():
 
     try:
         with baglan() as conn:
-            kayitlar = conn.execute(LIST_SQL, (arama,)).fetchall()
+            kayitlar = conn.execute(LIST_SQL, {"arama": arama, "filtre": filtre}).fetchall()
+            ozet = conn.execute(OZET_SQL, (AZ_STOK_ESIGI,)).fetchone()
+            durumlar = conn.execute(DURUM_LISTESI_SQL).fetchall()
             cihazlar = conn.execute(DEVICE_SQL).fetchall()
             teknisyenler = conn.execute(STAFF_SQL).fetchall()
             kategoriler = conn.execute(CATEGORY_SQL).fetchall()
@@ -253,7 +289,8 @@ def anasayfa():
         return DB_YOK, 503
 
     return render_template(
-        "servis.html", arama=arama, kayitlar=kayitlar,
+        "servis.html", arama=arama, kayitlar=kayitlar, filtre=filtre,
+        ozet=ozet, durumlar=durumlar, az_stok_esigi=AZ_STOK_ESIGI,
         secim_listeleri=(
             ("cihaz", "Cihaz", cihazlar),
             ("personel", "Teknisyen", teknisyenler),
@@ -434,6 +471,8 @@ def stok_ekle(form):
 
 @app.route("/parcalar", methods=["GET", "POST"])
 def parca_katalogu():
+    az_stok = request.args.get("stok") == "az"
+    stok_esigi = AZ_STOK_ESIGI if az_stok else None
     islem = request.form.get("islem")
     istek = request.form.get("parca_istegi", "")
     hata, durum = None, 200
@@ -449,9 +488,12 @@ def parca_katalogu():
                 abort(400)
             if hata is None:
                 flash("Yeni parça kataloğa eklendi." if islem == "yeni_parca" else "Stok girişi kaydedildi.", "katalog")
-                return redirect(url_for("parca_katalogu", _anchor="katalog"), code=303)
+                return redirect(
+                    url_for("parca_katalogu", stok="az" if az_stok and islem == "stok_ekle" else None,
+                            _anchor="katalog"), code=303,
+                )
         with baglan() as conn:
-            parcalar = conn.execute(PARCA_KATALOGU_SQL).fetchall()
+            parcalar = conn.execute(PARCA_KATALOGU_SQL, (stok_esigi, stok_esigi)).fetchall()
             modeller = conn.execute(MODEL_SQL).fetchall()
             tedarikciler = conn.execute(TEDARIKCI_SQL).fetchall()
     except psycopg.OperationalError:
@@ -459,6 +501,7 @@ def parca_katalogu():
 
     return render_template(
         "parca_katalogu.html", parcalar=parcalar, hata=hata, islem=islem, azami_stok=AZAMI_STOK,
+        az_stok=az_stok, az_stok_esigi=AZ_STOK_ESIGI,
         form=request.form if islem == "yeni_parca" else {},
         parca_istegi=istek if re.fullmatch(r"[0-9a-f]{32}", istek) else uuid4().hex,
         secim_listeleri=(("model", "Model", modeller), ("tedarikci", "Tedarikçi", tedarikciler)),
@@ -557,7 +600,8 @@ def parca_islemi(servis_id, islem):
 
 @app.route("/servis/<servis_id>", methods=["GET", "POST"])
 def servis_detayi(servis_id):
-    arama = request.args.get("q", "").strip()[:120]
+    arama = request.args.get("q", "").replace("\0", "").strip()[:120]
+    filtre = servis_filtresi()
     yeni_durum = request.form.get("durum", "")
     not_metni = request.form.get("aciklama", "").strip()
     hata = None
@@ -574,7 +618,7 @@ def servis_detayi(servis_id):
                 return DB_YOK, 503
             if fatura_hatasi is None:
                 return redirect(
-                    url_for("servis_detayi", servis_id=servis_id, q=arama or None, _anchor="fatura"),
+                    url_for("servis_detayi", servis_id=servis_id, q=arama or None, filtre=filtre or None, _anchor="fatura"),
                     code=303,
                 )
         elif islem in ("parca_ekle", "parca_kaldir"):
@@ -584,7 +628,7 @@ def servis_detayi(servis_id):
                 return DB_YOK, 503
             if parca_hatasi is None:
                 return redirect(
-                    url_for("servis_detayi", servis_id=servis_id, q=arama or None, _anchor="parcalar"),
+                    url_for("servis_detayi", servis_id=servis_id, q=arama or None, filtre=filtre or None, _anchor="parcalar"),
                     code=303,
                 )
         elif islem != "durum":
@@ -609,7 +653,7 @@ def servis_detayi(servis_id):
                 return DB_YOK, 503
             else:
                 return redirect(
-                    url_for("servis_detayi", servis_id=servis_id, q=arama or None), code=303
+                    url_for("servis_detayi", servis_id=servis_id, q=arama or None, filtre=filtre or None), code=303
                 )
 
     try:
@@ -645,7 +689,7 @@ def servis_detayi(servis_id):
         parca_istegi = uuid4().hex
     return render_template(
         "servis_detayi.html", kayit=kayit, gecmis=gecmis,
-        secenekler=secenekler, arama=arama, hata=hata,
+        secenekler=secenekler, arama=arama, filtre=filtre, hata=hata,
         yeni_durum=yeni_durum, not_metni=not_metni,
         fatura=fatura, odemeler=odemeler, odenen=odenen, bakiye=bakiye,
         fatura_hatasi=fatura_hatasi, odeme_turleri=ODEME_TURLERI,
