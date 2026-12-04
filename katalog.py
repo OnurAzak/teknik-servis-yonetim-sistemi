@@ -70,6 +70,11 @@ def tablo_kimligi(tur):
     return sql.Identifier("public", tablo), sql.Identifier(kimlik)
 
 
+def kayit_getir(conn, tur, kayit_id):
+    sorgu = sql.SQL("SELECT * FROM ({}) AS kayitlar WHERE id = %s").format(sql.SQL(LISTELER[tur]))
+    return conn.execute(sorgu, (kayit_id,)).fetchone()
+
+
 def aktiflik_kaydet(conn, tur, kayit_id, aktif):
     tablo, kimlik = tablo_kimligi(tur)
     sonuc = conn.execute(

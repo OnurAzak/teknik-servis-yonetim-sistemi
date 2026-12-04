@@ -487,31 +487,36 @@ def kabul():
 
 
 @app.route("/katalog/<tur>", methods=["GET", "POST"])
-def katalog_yonetimi(tur):
+@app.route("/katalog/<tur>/<kayit_id>/duzenle", methods=["GET", "POST"])
+def katalog_yonetimi(tur, kayit_id=None):
     if tur not in katalog.KATALOG:
         abort(404)
-    hata = None
-    kod = 200
-    duzenle = request.args.get("duzenle", "")
-    istek = ""
+    if kayit_id and (len(kayit_id) > 120 or "\0" in kayit_id):
+        abort(404, description="Katalog kaydı bulunamadı.")
+    if request.method == "GET" and not kayit_id and request.args.get("duzenle"):
+        return redirect(url_for("katalog_yonetimi", tur=tur, kayit_id=request.args["duzenle"]))
+
+    hata, kod = None, 200
+    kayitlar, secili = [], None
+    islem = request.form.get("islem")
+    istek = request.form.get("katalog_istegi", "")
 
     try:
         with baglan() as conn:
             if request.method == "POST":
-                islem = request.form.get("islem")
-                kayit_id = request.form.get("kayit_id", "").strip()
-                istek = request.form.get("katalog_istegi", "")
-                if len(kayit_id) > 120:
+                form_kimligi = request.form.get("kayit_id", "").strip()
+                if len(form_kimligi) > 120:
                     abort(400)
                 try:
                     with conn.transaction():
                         if islem == "kaydet":
-                            duzenle = kayit_id
+                            if form_kimligi and not kayit_id:
+                                abort(400, description="Kaydı düzenlemek için listeden Düzenle'yi aç.")
                             katalog.katalog_kaydet(conn, tur, kayit_id, request.form, istek)
                             mesaj = "Katalog kaydı güncellendi." if kayit_id else "Katalog kaydı eklendi."
-                        elif islem in ("etkinlestir", "pasiflestir"):
+                        elif not kayit_id and islem in ("etkinlestir", "pasiflestir"):
                             aktif = islem == "etkinlestir"
-                            katalog.aktiflik_kaydet(conn, tur, kayit_id, aktif)
+                            katalog.aktiflik_kaydet(conn, tur, form_kimligi, aktif)
                             mesaj = "Katalog kaydı etkinleştirildi." if aktif else "Katalog kaydı pasife alındı."
                         else:
                             abort(400)
@@ -525,15 +530,17 @@ def katalog_yonetimi(tur):
                     flash(mesaj, "ayar-katalog")
                     return redirect(url_for("katalog_yonetimi", tur=tur, _anchor="liste"), code=303)
 
-            kayitlar = conn.execute(katalog.LISTELER[tur]).fetchall()
+            if kayit_id:
+                secili = katalog.kayit_getir(conn, tur, kayit_id)
+                if secili is None:
+                    abort(404, description="Katalog kaydı bulunamadı.")
+            else:
+                kayitlar = conn.execute(katalog.LISTELER[tur]).fetchall()
             markalar = conn.execute(katalog.MARKALAR_SQL).fetchall() if tur == "model" else []
     except psycopg.OperationalError:
         return veritabani_hatasi()
 
-    secili = next((kayit for kayit in kayitlar if kayit["id"] == duzenle), None)
-    if request.method == "GET" and duzenle and secili is None:
-        abort(404, description="Katalog kaydı bulunamadı.")
-    if request.method == "POST" and request.form.get("islem") == "kaydet":
+    if islem == "kaydet":
         form = request.form
     else:
         form = dict(secili) if secili else {}
@@ -541,7 +548,7 @@ def katalog_yonetimi(tur):
             form["maas"] = format(form["maas"], ".2f").replace(".", ",")
     return render_template(
         "katalog.html", tur=tur, kataloglar=katalog.KATALOG, kayitlar=kayitlar,
-        form=form, secili=secili, duzenle=duzenle, markalar=markalar, alanlar=katalog.ALANLAR[tur],
+        form=form, secili=secili, kayit_id=kayit_id, markalar=markalar, alanlar=katalog.ALANLAR[tur],
         hata=hata, istek=istek if re.fullmatch(r"[0-9a-f]{32}", istek) else uuid4().hex,
     ), kod
 

@@ -226,8 +226,19 @@ class ServisAkisiTesti(unittest.TestCase):
 
                 tekrar = self.form_istegi(self.sayfa(yol), "katalog_istegi")
                 self.gonder(yol, 409, islem="kaydet", katalog_istegi=tekrar, **form)
-                duzenlendi = self.gonder(yol, islem="kaydet", kayit_id=kimlik,
+                duzenleme_yolu = f"{yol}/{kimlik}/duzenle"
+                liste_html = self.sayfa(yol)
+                self.assertIn(f'href="{duzenleme_yolu}"', liste_html)
+                self.assertIn("Yeni kayıt ekle", liste_html)
+                self.assertNotIn("Değişiklikleri kaydet", liste_html)
+                duzenleme_html = self.sayfa(duzenleme_yolu)
+                self.assertIn("Kaydı düzenle:", duzenleme_html)
+                self.assertIn(f'value="{ad}"', duzenleme_html)
+                self.assertIn(f'href="{yol}#liste">Vazgeç', duzenleme_html)
+                self.assertNotIn("Yeni kayıt ekle", duzenleme_html)
+                duzenlendi = self.gonder(duzenleme_yolu, islem="kaydet",
                                         **{**form, yeni_etiket[tur]: f"{ad} Guncel"})
+                self.assertEqual(duzenlendi.location, f"{yol}#liste")
                 self.assertIn("Katalog kaydı güncellendi.", self.sayfa(duzenlendi.location))
                 self.assertIn(f"{ad} Guncel", self.sayfa(yol))
 

@@ -43,7 +43,7 @@ Ana ekranda aktif servis sayısı, parça bekleyen servisler, faturalardan kalan
 
 ### Katalog yönetimi
 
-Ana ekrandaki **Katalog yönetimi** bölümünden model, teknisyen ve arıza kategorisi ekleyebilir, düzenleyebilir ve pasife alabilirsin. Model için mevcut markalardan birini seç. Teknisyen eklemek için kişi ve sicil bilgilerini doldur. Mevcut bir teknisyen aynı zamanda müşteri ise, kişinin ad ve iletişim bilgileri bu iki rolde ortak kullanılır.
+Ana ekrandaki **Katalog yönetimi** bölümünden model, teknisyen ve arıza kategorisi ekleyebilir, düzenleyebilir ve pasife alabilirsin. Listedeki **Düzenle** bağlantısı kaydın kendi sayfasını açar; **Vazgeç** ile değişiklik yapmadan listeye dönebilirsin. Model için mevcut markalardan birini seç. Teknisyen eklemek için kişi ve sicil bilgilerini doldur. Mevcut bir teknisyen aynı zamanda müşteri ise, kişinin ad ve iletişim bilgileri bu iki rolde ortak kullanılır.
 
 Pasif model yeni cihaz ve yedek parça formlarında listelenmez; o modelde daha önce kaydedilen cihazlara servis açılabilir. Pasif teknisyen ve kategori yeni serviste seçilemez. Eski servislerde kişi, kategori ve model bağlantıları korunur. Adı düzeltirsen bu bağlantılar güncel adı gösterir. **Etkinleştir** ile seçeneği yeniden kullanılabilir hâle getirebilirsin.
 

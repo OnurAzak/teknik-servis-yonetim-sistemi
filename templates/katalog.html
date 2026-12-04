@@ -4,11 +4,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ kataloglar[tur][0] }} · Katalog yönetimi</title>
+  <title>{{ secili.etiket ~ ' · Düzenle' if secili else kataloglar[tur][0] }} · Katalog yönetimi</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='servis.css') }}">
 </head>
 <body>
 <main>
+  {% if secili %}
+  <h1>Kaydı düzenle: {{ secili.etiket }}</h1>
+  {% else %}
   <p><a href="{{ url_for('anasayfa') }}">← Servis kayıtlarına dön</a></p>
   <h1>Katalog yönetimi</h1>
   <nav class="actions" aria-label="Katalog bölümleri">
@@ -34,7 +37,7 @@
             <td>{{ 'Aktif' if kayit.aktif else 'Pasif' }}</td>
             <td>
               <div class="actions">
-                <a href="{{ url_for('katalog_yonetimi', tur=tur, duzenle=kayit.id, _anchor='form-baslik') }}" aria-label="{{ kayit.etiket }} kaydını düzenle">Düzenle</a>
+                <a href="{{ url_for('katalog_yonetimi', tur=tur, kayit_id=kayit.id) }}" aria-label="{{ kayit.etiket }} kaydını düzenle">Düzenle</a>
                 <form method="post" action="{{ url_for('katalog_yonetimi', tur=tur, _anchor='liste') }}">
                   <input type="hidden" name="csrf" value="{{ session.csrf }}">
                   <input type="hidden" name="kayit_id" value="{{ kayit.id }}">
@@ -54,20 +57,21 @@
       {{ bildirim('Bu bölümde henüz kayıt yok. Aşağıdaki formdan ekleyebilirsin.') }}
     {% endif %}
   </section>
+  {% endif %}
+
   <section aria-labelledby="form-baslik">
-    <h2 id="form-baslik">{{ 'Kaydı düzenle' if duzenle else 'Yeni kayıt ekle' }}</h2>
+    <h2 id="form-baslik">{{ 'Kayıt bilgileri' if secili else 'Yeni kayıt ekle' }}</h2>
     {% if hata and request.form.get('islem') == 'kaydet' %}{{ bildirim(hata, 'hata') }}{% endif %}
     {% if secili and secili.musteri_de %}
       {{ bildirim('Bu kişi müşteri olarak da kayıtlı. Ad ve iletişim bilgileri iki kayıtta birlikte güncellenir.') }}
     {% endif %}
     {% if tur == 'model' and not markalar %}
       {{ bildirim('Model eklemek için önce veritabanında marka kaydı olmalı.') }}
-    {% elif not duzenle or secili %}
-      <form method="post" action="{{ url_for('katalog_yonetimi', tur=tur, _anchor='form-baslik') }}">
+    {% else %}
+      <form method="post" action="{{ url_for('katalog_yonetimi', tur=tur, kayit_id=kayit_id, _anchor='form-baslik') }}">
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <input type="hidden" name="islem" value="kaydet">
-        <input type="hidden" name="kayit_id" value="{{ duzenle }}">
-        <input type="hidden" name="katalog_istegi" value="{{ istek }}">
+        {% if not secili %}<input type="hidden" name="katalog_istegi" value="{{ istek }}">{% endif %}
         <div class="form-grid">
           {% for alan, etiket, girdi, sinir in alanlar %}
           <p><label for="{{ alan }}">{{ etiket }}</label>
@@ -87,12 +91,10 @@
           {% endfor %}
         </div>
         <div class="actions">
-          <button>{{ 'Değişiklikleri kaydet' if duzenle else 'Kaydı ekle' }}</button>
-          {% if duzenle %}<a href="{{ url_for('katalog_yonetimi', tur=tur, _anchor='form-baslik') }}">Düzenlemeden çık</a>{% endif %}
+          <button>{{ 'Değişiklikleri kaydet' if secili else 'Kaydı ekle' }}</button>
+          {% if secili %}<a href="{{ url_for('katalog_yonetimi', tur=tur, _anchor='liste') }}">Vazgeç</a>{% endif %}
         </div>
       </form>
-    {% else %}
-      <p><a href="{{ url_for('katalog_yonetimi', tur=tur, _anchor='form-baslik') }}">Yeni kayıt formuna dön</a></p>
     {% endif %}
   </section>
 </main>
