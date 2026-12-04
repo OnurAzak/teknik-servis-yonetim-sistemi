@@ -23,7 +23,7 @@
 | Sıra | Aşama | Durum ve bitiş ölçütü |
 |---|---|---|
 | 1 | Servis kapanışı ve veritabanı güncellemesi | Tamamlandı: İptal/Onarılamadı geçmişe yazılır, aktif listeden çıkar, faturalı kayıt korunur. İlk sürümlü SQL güncellemesi mevcut veriye uygulanabilir. |
-| 2 | Katalog yönetimi | Sırada: model, teknisyen ve arıza kategorisi uygulamadan eklenip düzenlenebilir; pasif seçenekler yeni formlarda görünmez, geçmiş kayıtlar korunur. İhtiyaç varsa cihaz türü ve tedarikçi aynı yöntemle eklenir. |
+| 2 | Katalog yönetimi | Tamamlandı: model, teknisyen ve arıza kategorisi uygulamadan eklenebilir, düzenlenebilir ve pasife alınabilir. Pasif seçenekler yeni formlarda görünmez; geçmiş kayıtların bağlantıları korunur. Cihaz türü ve tedarikçi yönetimi ihtiyaç olursa eklenir. |
 | 3 | Teslim provası ve testler | Bir örnek cihazı baştan sona normal akışla, bir diğerini onarımsız kapanışla işlet. Fatura, stok, tahsilat, yazdırma ve mevcut veritabanından yükseltmeyi doğrula; kurulum talimatını başka bir makinede izle. |
 | 4 | Paylaşımlı kullanım | İhtiyaç olursa başla: kullanıcı hesabı, işlem yetkileri ve işlem yapan kişinin kaydı. Faturalı servis iptali, para iadesi veya onarımsız cihaz için iade belgesi gerekiyorsa kuralları ayrı belirle. |
 

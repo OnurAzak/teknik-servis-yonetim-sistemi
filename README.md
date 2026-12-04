@@ -41,6 +41,12 @@ Cihaz kaydolduğunda servis formu açılır ve yeni cihaz seçili gelir. Bir mod
 
 Ana ekranda aktif servis sayısı, parça bekleyen servisler, faturalardan kalan tahsilat ve az stoklu parçalar görünür. Bir karta tıklayarak ilgili listeye geçebilirsin. Servis listesinde metin aramasını durum filtresiyle birleştirebilirsin. Az stok filtresi 0–2 adet kalan parçaları gösterir.
 
+### Katalog yönetimi
+
+Ana ekrandaki **Katalog yönetimi** bölümünden model, teknisyen ve arıza kategorisi ekleyebilir, düzenleyebilir ve pasife alabilirsin. Model için mevcut markalardan birini seç. Teknisyen eklemek için kişi ve sicil bilgilerini doldur. Mevcut bir teknisyen aynı zamanda müşteri ise, kişinin ad ve iletişim bilgileri bu iki rolde ortak kullanılır.
+
+Pasif model yeni cihaz ve yedek parça formlarında listelenmez; o modelde daha önce kaydedilen cihazlara servis açılabilir. Pasif teknisyen ve kategori yeni serviste seçilemez. Eski servislerde kişi, kategori ve model bağlantıları korunur. Adı düzeltirsen bu bağlantılar güncel adı gösterir. **Etkinleştir** ile seçeneği yeniden kullanılabilir hâle getirebilirsin.
+
 ### Yedek parça kataloğu ve stok
 
 Ana ekrandaki **Yedek parça kataloğu ve stok** bağlantısını aç. Katalogda parçanın modeli, tedarikçisi, stok adedi, alış ve satış fiyatı görünür. **Yeni parça** formunda mevcut model ve tedarikçiyi seçerek yeni parça kaydedebilirsin. Başlangıç stoku sıfır olabilir; parça ancak stok eklenince uyumlu servis kayıtlarında seçilebilir.
@@ -80,11 +86,13 @@ PostgreSQL **18.7** ve **19.0** ile doğrulandı. Komutları bağlantı yetkisi 
 ```sh
 createdb -U postgres teknik_servis_demo
 psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 --single-transaction -f Teknik_Servis.sql
-psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f migrations/001-servis-kapatma.sql
+for migration in migrations/[0-9][0-9][0-9]-*.sql; do
+  psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f "$migration" || exit 1
+done
 psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f tests/veritabani.sql
 ```
 
-İlk komut boş bir demo veritabanı oluşturur. İkinci komut şemayı ve örnek kayıtları tek işlemde yükler; hata olursa yüklemeyi geri alır. Üçüncü komut sürümlü şema güncellemesini uygular; tekrar çalıştırılırsa uygulanmış sürümü atlar. Son komut iş kurallarını kontrol eder ve test kayıtlarını geri alır. Başarılı çalıştırma `Veritabanı kontrolleri geçti.` mesajını verir. `Teknik_Servis.sql` temiz kurulum içindir. Önceki şema kuruluysa yalnızca `migrations/` altındaki güncelleme dosyalarını numara sırasıyla uygulayın.
+İlk komut boş bir demo veritabanı oluşturur. İkinci komut şemayı ve örnek kayıtları tek işlemde yükler; hata olursa yüklemeyi geri alır. Döngü sürümlü şema güncellemelerini sırayla uygular; tekrar çalıştırılırsa uygulanmış sürümleri atlar. Son komut iş kurallarını kontrol eder ve test kayıtlarını geri alır. Başarılı çalıştırma `Veritabanı kontrolleri geçti.` mesajını verir. `Teknik_Servis.sql` temiz kurulum içindir. Önceki şema kuruluysa yalnızca `migrations/` altındaki güncelleme dosyalarını numara sırasıyla uygulayın.
 
 ## Veritabanı modeli
 

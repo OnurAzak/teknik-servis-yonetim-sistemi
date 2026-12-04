@@ -197,6 +197,81 @@ class ServisAkisiTesti(unittest.TestCase):
                 self.assertIn(detay, self.sayfa(f"/?q={servis_id}&filtre={durum}"))
                 self.assertEqual(self.client.get(f"{detay}/teslim-fisi").status_code, 404)
 
+    def test_katalog_ekleme_duzenleme_ve_pasiflestirme(self):
+        ad = f"Ornek {uuid4().hex[:12]}"
+        alanlar = {
+            "model": dict(model_adi=ad, marka_id="MRK-01"),
+            "kategori": dict(kategori_adi=ad),
+            "teknisyen": dict(
+                ad=ad, soyad="Teknisyen", sicil_no=ad, unvan="Teknisyen", uzmanlik="Test",
+                telefon="0555 101 20 30", eposta="test@example.com", adres="Örnek adres", maas="500,25",
+            ),
+        }
+        sorgular = {
+            "model": 'SELECT model_id AS id FROM public."Model" WHERE model_adi = %s',
+            "kategori": 'SELECT kategori_id AS id FROM public."ArizaKategori" WHERE kategori_adi = %s',
+            "teknisyen": 'SELECT kisi_id AS id FROM public."Personel" WHERE sicil_no = %s',
+        }
+        yeni_etiket = {"model": "model_adi", "kategori": "kategori_adi", "teknisyen": "ad"}
+        kimlikler = {}
+        for tur, form in alanlar.items():
+            with self.subTest(tur=tur):
+                yol = f"/katalog/{tur}"
+                istek = self.form_istegi(self.sayfa(yol), "katalog_istegi")
+                sonuc = self.gonder(yol, islem="kaydet", katalog_istegi=istek, **form)
+                self.assertIn("Katalog kaydı eklendi.", self.sayfa(sonuc.location))
+                with baglan() as conn:
+                    kimlik = conn.execute(sorgular[tur], (ad,)).fetchone()["id"]
+                kimlikler[tur] = kimlik
+
+                tekrar = self.form_istegi(self.sayfa(yol), "katalog_istegi")
+                self.gonder(yol, 409, islem="kaydet", katalog_istegi=tekrar, **form)
+                duzenlendi = self.gonder(yol, islem="kaydet", kayit_id=kimlik,
+                                        **{**form, yeni_etiket[tur]: f"{ad} Guncel"})
+                self.assertIn("Katalog kaydı güncellendi.", self.sayfa(duzenlendi.location))
+                self.assertIn(f"{ad} Guncel", self.sayfa(yol))
+
+        model = kimlikler["model"]
+        personel = kimlikler["teknisyen"]
+        kategori = kimlikler["kategori"]
+        seri = f"TEST-{uuid4().hex[:12]}"
+        cihaz_bilgisi = dict(islem="cihaz", musteri="K-01", model=model, tur="TUR-01",
+                             seri_no=seri, garanti="Garanti Dışı")
+        self.assertIn(f'value="{model}"', self.sayfa("/kabul"))
+        self.assertIn(f'value="{model}"', self.sayfa("/parcalar"))
+        cihaz = self.gonder("/kabul", **cihaz_bilgisi)
+        cihaz_id = parse_qs(urlsplit(cihaz.location).query)["cihaz"][0]
+        yeni_servis = dict(cihaz=cihaz_id, personel=personel, kategori=kategori, ariza="Test servisi")
+        sonuc = self.gonder("/", **yeni_servis)
+        servis_id = parse_qs(urlsplit(sonuc.location).query)["q"][0]
+
+        for tur, kimlik in kimlikler.items():
+            sonuc = self.gonder(f"/katalog/{tur}", islem="pasiflestir", kayit_id=kimlik)
+            self.assertIn("Katalog kaydı pasife alındı.", self.sayfa(sonuc.location))
+
+        self.assertNotIn(f'value="{model}"', self.sayfa("/kabul"))
+        self.assertNotIn(f'value="{model}"', self.sayfa("/parcalar"))
+        self.gonder("/kabul", 409, **{**cihaz_bilgisi, "seri_no": f"{seri}-YENI"})
+        parca_istegi = self.form_istegi(self.sayfa("/parcalar"), "parca_istegi")
+        self.gonder("/parcalar", 409, islem="yeni_parca", parca_istegi=parca_istegi,
+                    parca_adi=ad, model=model, tedarikci="TDR-01", baslangic="0", alis="10", satis="20")
+        kayit_formu = self.sayfa("/")
+        self.assertNotIn(f'value="{personel}"', kayit_formu)
+        self.assertNotIn(f'value="{kategori}"', kayit_formu)
+        self.assertIn(f'value="{cihaz_id}"', kayit_formu)
+        self.assertIn("Pasif teknisyen", self.gonder("/", 409, **yeni_servis).get_data(as_text=True))
+        self.assertIn("Pasif arıza kategorisi", self.gonder(
+            "/", 409, **{**yeni_servis, "personel": "K-03"},
+        ).get_data(as_text=True))
+        detay = self.sayfa(f"/servis/{servis_id}")
+        self.assertIn(f"{ad} Guncel Teknisyen", detay)
+        self.assertIn(f"<dt>Kategori</dt><dd>{ad} Guncel</dd>", detay)
+        self.assertIn(f"{ad} Guncel · {seri}", detay)
+        for tur, kimlik in kimlikler.items():
+            self.gonder(f"/katalog/{tur}", islem="etkinlestir", kayit_id=kimlik)
+        self.assertIn(f'value="{model}"', self.sayfa("/kabul"))
+        self.gonder("/", **yeni_servis)
+
     def test_raporda_fatura_ve_odeme_tarihleri(self):
         kimlik = uuid4().hex
         servis_id, fatura_id = f"SRV-{kimlik}", f"FTR-{kimlik}"

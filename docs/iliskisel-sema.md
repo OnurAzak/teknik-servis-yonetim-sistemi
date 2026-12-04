@@ -2,6 +2,8 @@
 
 Bu şema [Teknik_Servis.sql](../Teknik_Servis.sql) ile aynı tablo ve sütun adlarını kullanır. Şekil için [Crow’s Foot ER diyagramı](er-diyagrami.svg).
 
+`Model`, `Personel` ve `ArizaKategori` için `aktif` alanı, sürümlü katalog güncellemesinde eklenir ve varsayılanı `true` değeridir.
+
 **PK:** birincil anahtar · **FK:** yabancı anahtar · **UQ:** benzersiz · **?**: NULL olabilir. Diğer alanlar zorunludur. `timestamp`, saat dilimi içermeyen PostgreSQL türüdür.
 
 `SemaSurumu`, kurulumu takip eden teknik tablodur. Aşağıdaki 16 iş tablosuna ve ER diyagramına dahil değildir.

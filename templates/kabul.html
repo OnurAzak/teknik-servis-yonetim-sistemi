@@ -52,6 +52,7 @@
     {% if eksikler %}
       {{ bildirim('Cihaz kaydetmek için eksik bilgiler: ' ~ eksikler|join(', ') ~ '.') }}
       {% if 'kayıtlı müşteri' in eksikler %}<p><a href="#yeni-musteri">Önce müşteri kaydet</a></p>{% endif %}
+      {% if 'cihaz modeli' in eksikler %}<p><a href="{{ url_for('katalog_yonetimi', tur='model') }}">Model kataloğunu aç</a></p>{% endif %}
     {% else %}
     <form method="post" action="{{ url_for('kabul', _anchor='yeni-cihaz') }}">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">

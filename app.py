@@ -13,6 +13,8 @@ import psycopg
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from psycopg.rows import dict_row
 
+import katalog
+
 app = Flask(__name__)
 app.config.update(
     SECRET_KEY=secrets.token_hex(32),
@@ -81,6 +83,7 @@ MUSTERI_SQL = """
 MODEL_SQL = """
     SELECT model_id AS id, model_adi AS label
     FROM public."Model"
+    WHERE aktif
     ORDER BY model_adi, model_id
 """
 
@@ -113,12 +116,14 @@ STAFF_SQL = """
     SELECT p.kisi_id AS id, k."AD" || ' ' || k."Soyad" AS label
     FROM public."Personel" p
     JOIN public."Kisi" k ON k."Kisi_id" = p.kisi_id
+    WHERE p.aktif
     ORDER BY k."Soyad", k."AD", p.kisi_id
 """
 
 CATEGORY_SQL = """
     SELECT kategori_id AS id, kategori_adi AS label
     FROM public."ArizaKategori"
+    WHERE aktif
     ORDER BY kategori_adi, kategori_id
 """
 
@@ -327,12 +332,18 @@ def anasayfa():
                     )
             except psycopg.errors.ForeignKeyViolation:
                 hata = "Seçilen cihaz, teknisyen veya kategori bulunamadı. Seçimleri yenile."
+            except psycopg.errors.RaiseException as exc:
+                hata = exc.diag.message_primary
+                if hata not in ("Pasif teknisyen yeni servise atanamaz.", "Pasif arıza kategorisi yeni serviste seçilemez."):
+                    raise
+                durum = 409
             except psycopg.OperationalError:
                 return veritabani_hatasi()
             else:
                 flash(f"Servis kaydı açıldı. Servis no: {servis_id}.", "servis-listesi")
                 return redirect(url_for("anasayfa", q=servis_id, _anchor="kayitlar"), code=303)
-        durum = 400
+        if durum == 200:
+            durum = 400
 
     try:
         with baglan() as conn:
@@ -410,6 +421,8 @@ def cihaz_kaydet(form):
     cihaz_id = f"CHZ-{uuid4().hex}"
     try:
         with baglan() as conn:
+            if not katalog.model_aktif_mi(conn, model_id):
+                return None, "Seçilen model pasif veya artık kayıtlı değil. Aktif bir model seç.", 409
             # Mevcut şemada seri numarası benzersiz değil. Kontrol ile eklemeyi
             # sıraya alarak iki kabul formunun aynı cihazı açmasını önle.
             conn.execute('LOCK TABLE public."Cihaz" IN SHARE ROW EXCLUSIVE MODE')
@@ -473,6 +486,66 @@ def kabul():
     ), durum
 
 
+@app.route("/katalog/<tur>", methods=["GET", "POST"])
+def katalog_yonetimi(tur):
+    if tur not in katalog.KATALOG:
+        abort(404)
+    hata = None
+    kod = 200
+    duzenle = request.args.get("duzenle", "")
+    istek = ""
+
+    try:
+        with baglan() as conn:
+            if request.method == "POST":
+                islem = request.form.get("islem")
+                kayit_id = request.form.get("kayit_id", "").strip()
+                istek = request.form.get("katalog_istegi", "")
+                if len(kayit_id) > 120:
+                    abort(400)
+                try:
+                    with conn.transaction():
+                        if islem == "kaydet":
+                            duzenle = kayit_id
+                            katalog.katalog_kaydet(conn, tur, kayit_id, request.form, istek)
+                            mesaj = "Katalog kaydı güncellendi." if kayit_id else "Katalog kaydı eklendi."
+                        elif islem in ("etkinlestir", "pasiflestir"):
+                            aktif = islem == "etkinlestir"
+                            katalog.aktiflik_kaydet(conn, tur, kayit_id, aktif)
+                            mesaj = "Katalog kaydı etkinleştirildi." if aktif else "Katalog kaydı pasife alındı."
+                        else:
+                            abort(400)
+                except katalog.KatalogHatasi as exc:
+                    hata, kod = str(exc), exc.kod
+                except psycopg.errors.ForeignKeyViolation:
+                    hata, kod = "Seçilen marka artık kayıtlı değil. Başka bir marka seç.", 409
+                except psycopg.errors.UniqueViolation:
+                    hata, kod = "Bu form daha önce kaydedildi. Listeyi kontrol et.", 409
+                else:
+                    flash(mesaj, "ayar-katalog")
+                    return redirect(url_for("katalog_yonetimi", tur=tur, _anchor="liste"), code=303)
+
+            kayitlar = conn.execute(katalog.LISTELER[tur]).fetchall()
+            markalar = conn.execute(katalog.MARKALAR_SQL).fetchall() if tur == "model" else []
+    except psycopg.OperationalError:
+        return veritabani_hatasi()
+
+    secili = next((kayit for kayit in kayitlar if kayit["id"] == duzenle), None)
+    if request.method == "GET" and duzenle and secili is None:
+        abort(404, description="Katalog kaydı bulunamadı.")
+    if request.method == "POST" and request.form.get("islem") == "kaydet":
+        form = request.form
+    else:
+        form = dict(secili) if secili else {}
+        if "maas" in form:
+            form["maas"] = format(form["maas"], ".2f").replace(".", ",")
+    return render_template(
+        "katalog.html", tur=tur, kataloglar=katalog.KATALOG, kayitlar=kayitlar,
+        form=form, secili=secili, duzenle=duzenle, markalar=markalar, alanlar=katalog.ALANLAR[tur],
+        hata=hata, istek=istek if re.fullmatch(r"[0-9a-f]{32}", istek) else uuid4().hex,
+    ), kod
+
+
 def stok_adedi(metin):
     if re.fullmatch(r"[0-9]{1,10}", metin):
         adet = int(metin)
@@ -499,6 +572,8 @@ def katalog_parcasi_kaydet(form, istek):
 
     try:
         with baglan() as conn:
+            if not katalog.model_aktif_mi(conn, model):
+                return "Seçilen model pasif veya artık kayıtlı değil. Aktif bir model seç.", 409
             conn.execute(
                 'INSERT INTO public."YedekParça" '
                 '(parca_id, "tedarikçi_id", model_id, parca_adi, stok_adedi, alis_fiyati, satis_fiyati) '

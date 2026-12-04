@@ -1,0 +1,100 @@
+{% from 'bildirimler.html' import bildirim, basarilar %}
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ kataloglar[tur][0] }} · Katalog yönetimi</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='servis.css') }}">
+</head>
+<body>
+<main>
+  <p><a href="{{ url_for('anasayfa') }}">← Servis kayıtlarına dön</a></p>
+  <h1>Katalog yönetimi</h1>
+  <nav class="actions" aria-label="Katalog bölümleri">
+    {% for anahtar, bilgiler in kataloglar.items() %}
+      <a href="{{ url_for('katalog_yonetimi', tur=anahtar) }}"{% if anahtar == tur %} aria-current="page"{% endif %}>{{ bilgiler[0] }}</a>
+    {% endfor %}
+  </nav>
+  <section aria-labelledby="liste">
+    <h2 id="liste">{{ kataloglar[tur][0] }}</h2>
+    {{ basarilar('ayar-katalog') }}
+    {% if hata and request.form.get('islem') != 'kaydet' %}{{ bildirim(hata, 'hata') }}{% endif %}
+    <p>Pasif kayıtlar yeni seçimlerde kullanılmaz. Önceden kaydedilen bağlantılar korunur.</p>
+    {% if kayitlar %}
+    <div class="tablo">
+      <table>
+        <thead><tr><th>Ad</th>{% if tur != 'kategori' %}<th>{{ 'Marka' if tur == 'model' else 'Sicil · Unvan' }}</th>{% endif %}<th>Durum</th><th>İşlem</th></tr></thead>
+        <tbody>
+          {% for kayit in kayitlar %}
+          <tr>
+            <th scope="row">{{ kayit.etiket }}</th>
+            {% if tur == 'teknisyen' %}<td>{{ kayit.sicil_no }} · {{ kayit.ek_bilgi }}</td>
+            {% elif tur == 'model' %}<td>{{ kayit.ek_bilgi or 'Marka adı yok' }}</td>{% endif %}
+            <td>{{ 'Aktif' if kayit.aktif else 'Pasif' }}</td>
+            <td>
+              <div class="actions">
+                <a href="{{ url_for('katalog_yonetimi', tur=tur, duzenle=kayit.id, _anchor='form-baslik') }}" aria-label="{{ kayit.etiket }} kaydını düzenle">Düzenle</a>
+                <form method="post" action="{{ url_for('katalog_yonetimi', tur=tur, _anchor='liste') }}">
+                  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                  <input type="hidden" name="kayit_id" value="{{ kayit.id }}">
+                  <button name="islem" value="{{ 'pasiflestir' if kayit.aktif else 'etkinlestir' }}"
+                          aria-label="{{ kayit.etiket }} kaydını {{ 'pasife al' if kayit.aktif else 'etkinleştir' }}">
+                    {{ 'Pasife al' if kayit.aktif else 'Etkinleştir' }}
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ bildirim('Bu bölümde henüz kayıt yok. Aşağıdaki formdan ekleyebilirsin.') }}
+    {% endif %}
+  </section>
+  <section aria-labelledby="form-baslik">
+    <h2 id="form-baslik">{{ 'Kaydı düzenle' if duzenle else 'Yeni kayıt ekle' }}</h2>
+    {% if hata and request.form.get('islem') == 'kaydet' %}{{ bildirim(hata, 'hata') }}{% endif %}
+    {% if secili and secili.musteri_de %}
+      {{ bildirim('Bu kişi müşteri olarak da kayıtlı. Ad ve iletişim bilgileri iki kayıtta birlikte güncellenir.') }}
+    {% endif %}
+    {% if tur == 'model' and not markalar %}
+      {{ bildirim('Model eklemek için önce veritabanında marka kaydı olmalı.') }}
+    {% elif not duzenle or secili %}
+      <form method="post" action="{{ url_for('katalog_yonetimi', tur=tur, _anchor='form-baslik') }}">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <input type="hidden" name="islem" value="kaydet">
+        <input type="hidden" name="kayit_id" value="{{ duzenle }}">
+        <input type="hidden" name="katalog_istegi" value="{{ istek }}">
+        <div class="form-grid">
+          {% for alan, etiket, girdi, sinir in alanlar %}
+          <p><label for="{{ alan }}">{{ etiket }}</label>
+            {% if girdi == 'select' %}
+              <select id="{{ alan }}" name="{{ alan }}" required>
+                <option value="">Seç</option>
+                {% for marka in markalar %}
+                  <option value="{{ marka.id }}" {% if form.get(alan) == marka.id %}selected{% endif %}>{{ marka.label }}</option>
+                {% endfor %}
+              </select>
+            {% else %}
+              <input id="{{ alan }}" name="{{ alan }}" type="{{ 'text' if girdi == 'decimal' else girdi }}"
+                     {% if girdi == 'decimal' %}inputmode="decimal"{% endif %} maxlength="{{ sinir }}"
+                     value="{{ form.get(alan, '') }}" required>
+            {% endif %}
+          </p>
+          {% endfor %}
+        </div>
+        <div class="actions">
+          <button>{{ 'Değişiklikleri kaydet' if duzenle else 'Kaydı ekle' }}</button>
+          {% if duzenle %}<a href="{{ url_for('katalog_yonetimi', tur=tur, _anchor='form-baslik') }}">Düzenlemeden çık</a>{% endif %}
+        </div>
+      </form>
+    {% else %}
+      <p><a href="{{ url_for('katalog_yonetimi', tur=tur, _anchor='form-baslik') }}">Yeni kayıt formuna dön</a></p>
+    {% endif %}
+  </section>
+</main>
+</body>
+</html>
