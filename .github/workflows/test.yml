@@ -1,0 +1,50 @@
+name: Teknik Servis testleri
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: teknik_servis_test
+          POSTGRES_USER: teknik_servis
+          POSTGRES_PASSWORD: test-fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U teknik_servis -d teknik_servis_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Python bağımlılıklarını kur
+        run: python -m pip install -r requirements.txt
+      - name: Şemayı kur ve SQL testlerini çalıştır
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          PGPASSWORD: test-fixture
+        run: |
+          docker exec -i -e PGPASSWORD "$POSTGRES_CONTAINER" psql -Xq -h 127.0.0.1 -U teknik_servis -d teknik_servis_test -v ON_ERROR_STOP=1 --single-transaction -f - < Teknik_Servis.sql
+          docker exec -i -e PGPASSWORD "$POSTGRES_CONTAINER" psql -Xq -h 127.0.0.1 -U teknik_servis -d teknik_servis_test -v ON_ERROR_STOP=1 -o /dev/null -f - < tests/veritabani.sql
+      - name: Servis akışını test et
+        env:
+          TEKNIK_SERVIS_TEST_DSN: host=127.0.0.1 port=${{ job.services.postgres.ports['5432'] }} dbname=teknik_servis_test user=teknik_servis password=test-fixture
+        run: python -m unittest discover -s tests -v

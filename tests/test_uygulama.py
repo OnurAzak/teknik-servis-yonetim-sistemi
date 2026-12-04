@@ -1,0 +1,108 @@
+import os
+import re
+import unittest
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+
+from psycopg.conninfo import conninfo_to_dict
+
+from app import app, baglan
+
+
+class ServisAkisiTesti(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        dsn = os.environ.get("TEKNIK_SERVIS_TEST_DSN", "")
+        dbname = conninfo_to_dict(dsn).get("dbname", "")
+        if not re.fullmatch(r"teknik_servis_test(?:_[0-9]+_[0-9]+)?", dbname):
+            raise RuntimeError("Bu testleri geçici bir teknik_servis_test veritabanında çalıştır.")
+        onceki_ayarlar = {ad: app.config.get(ad) for ad in ("TEST_DSN", "TESTING")}
+        cls.addClassCleanup(app.config.update, onceki_ayarlar)
+        app.config.update(TESTING=True, TEST_DSN=dsn)
+
+    def setUp(self):
+        self.client = app.test_client()
+
+    def sayfa(self, yol):
+        yanit = self.client.get(yol)
+        self.assertEqual(yanit.status_code, 200)
+        return yanit.get_data(as_text=True)
+
+    def gonder(self, yol, beklenen=303, **form):
+        with self.client.session_transaction() as oturum:
+            csrf = oturum["csrf"]
+        yanit = self.client.post(yol, data={**form, "csrf": csrf})
+        self.assertEqual(yanit.status_code, beklenen, f"{yol}: {beklenen} bekleniyordu")
+        return yanit
+
+    def form_istegi(self, html, alan):
+        eslesme = re.search(fr'name="{alan}" value="([0-9a-f]{{32}})"', html)
+        self.assertIsNotNone(eslesme, f"Form alanı bulunamadı: {alan}")
+        return eslesme[1]
+
+    def stok(self, parca_id):
+        with baglan() as conn:
+            return conn.execute(
+                'SELECT stok_adedi FROM public."YedekParça" WHERE parca_id = %s', (parca_id,),
+            ).fetchone()["stok_adedi"]
+
+    def test_musteri_kabulunden_teslime(self):
+        seri = f"TEST-{uuid4().hex[:12]}"
+        musteri = self.gonder(
+            "/kabul", islem="musteri", ad="Deneme", soyad="Müşterisi",
+            telefon="0555 101 20 30", eposta="test@example.com", adres="Örnek adres",
+            musteri_tipi="Bireysel", musteri_istegi=self.form_istegi(self.sayfa("/kabul"), "musteri_istegi"),
+        )
+        musteri_id = parse_qs(urlsplit(musteri.location).query)["musteri"][0]
+        self.assertIn(f'value="{musteri_id}" selected', self.sayfa(musteri.location))
+        cihaz = self.gonder(
+            "/kabul", islem="cihaz", musteri=musteri_id, model="MDL-01", tur="TUR-01",
+            seri_no=seri, garanti="Garanti Dışı",
+        )
+        cihaz_id = parse_qs(urlsplit(cihaz.location).query)["cihaz"][0]
+        self.assertIn(f'value="{cihaz_id}" selected', self.sayfa(cihaz.location))
+        servis = self.gonder(
+            "/", cihaz=cihaz_id, personel="K-03", kategori="KTG-01", ariza="Şarj olmuyor", iscilik="1000",
+        )
+        servis_id = parse_qs(urlsplit(servis.location).query)["q"][0]
+        detay = f"/servis/{servis_id}"
+        self.assertIn(seri, self.sayfa(detay))
+
+        parca = self.form_istegi(self.sayfa("/parcalar"), "parca_istegi")
+        parca_id = f"PRC-{parca}"
+        self.gonder(
+            "/parcalar", islem="yeni_parca", parca_istegi=parca, parca_adi=f"Şarj soketi {seri}",
+            model="MDL-01", tedarikci="TDR-01", baslangic="0", alis="200", satis="350",
+        )
+        self.assertNotIn(f'value="{parca_id}"', self.sayfa(detay))
+        stok_girisi = dict(islem="stok_ekle", parca_id=parca_id, gorunen_stok="0", adet="3")
+        self.gonder("/parcalar", **stok_girisi)
+        self.gonder("/parcalar", 409, **stok_girisi)
+        self.assertEqual(self.stok(parca_id), 3)
+        html = self.sayfa(detay)
+        self.assertIn(f'value="{parca_id}"', html)
+        self.gonder(
+            detay, islem="parca_ekle", parca_id=parca_id, adet="1",
+            parca_istegi=self.form_istegi(html, "parca_istegi"),
+        )
+        self.assertEqual(self.stok(parca_id), 2)
+        self.gonder(detay, durum="DRM-02", aciklama="Arıza tespit edildi.")
+        self.gonder(detay, durum="DRM-04", aciklama="Onarım tamamlandı.")
+        self.gonder(detay, islem="fatura_olustur")
+        html = self.sayfa(detay)
+        self.assertIn("<dt>Fatura toplamı</dt><dd>1350,00 TL</dd>", html)
+        self.assertNotIn('name="kullanim_id"', html)
+        self.gonder(detay, 409, durum="DRM-05", aciklama="Teslim denemesi.")
+
+        odeme = dict(islem="odeme_al", odeme_turu="Nakit", odeme_istegi=self.form_istegi(html, "odeme_istegi"))
+        self.gonder(detay, 409, tutar="1350,01", **odeme)
+        self.gonder(detay, tutar="500", **odeme)
+        html = self.sayfa(detay)
+        self.assertIn("<dt>Kalan bakiye</dt><dd>850,00 TL</dd>", html)
+        self.gonder(
+            detay, islem="odeme_al", odeme_turu="Kredi Kartı", tutar="850",
+            odeme_istegi=self.form_istegi(html, "odeme_istegi"),
+        )
+        self.assertIn("<dt>Kalan bakiye</dt><dd>0,00 TL</dd>", self.sayfa(detay))
+        self.gonder(detay, durum="DRM-05", aciklama="Cihaz teslim edildi.")
+        self.assertIn("<dt>Durum</dt><dd>Teslim Edildi</dd>", self.sayfa(detay))
