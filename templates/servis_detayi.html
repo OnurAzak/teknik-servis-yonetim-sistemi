@@ -31,7 +31,11 @@
     {% if teslim_engeli %}
       {{ bildirim(teslim_engeli) }}
       <p><a href="#fatura">Fatura ve tahsilat bölümüne git</a></p>
-    {% elif secenekler %}
+    {% endif %}
+    {% if secenekler %}
+      {% if kapatma_secenegi_var %}
+        {{ bildirim('İptal veya onarılamadı seçeneği kaydı kapatır. Kullanılmayan parçaları önce kaldır; kalan parçalar kullanım kaydında kalır ve stoka otomatik dönmez.') }}
+      {% endif %}
       <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none, _anchor='durum-baslik') }}">
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <p>
@@ -44,7 +48,7 @@
           </select>
         </p>
         <p>
-          <label for="aciklama">İşlem notu</label>
+          <label for="aciklama">{{ 'İşlem notu veya kapatma gerekçesi' if kapatma_secenegi_var else 'İşlem notu' }}</label>
           <textarea id="aciklama" name="aciklama" rows="3" maxlength="500" required>{{ not_metni }}</textarea>
         </p>
         <button>Durumu kaydet</button>
@@ -52,8 +56,13 @@
     {% elif kayit.durum_id == 'DRM-05' %}
       {{ bildirim('Teslim edilen kaydın durumu değiştirilemez.') }}
       <p><a href="{{ url_for('teslim_fisi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none) }}">Teslim fişini aç</a></p>
-    {% else %}
+    {% elif onarimsiz_kapali %}
+      {{ bildirim('Servis kapatıldı. Kapatma gerekçesi işlem geçmişinde yer alıyor.') }}
+    {% elif not teslim_engeli %}
       {{ bildirim('Bu kayıt için yeni bir durum seçilemiyor.') }}
+    {% endif %}
+    {% if fatura and kayit.durum_id == 'DRM-04' %}
+      {{ bildirim('Fatura kesilmiş servis onarımsız kapatılamaz.') }}
     {% endif %}
   </section>
   <section id="parcalar" aria-labelledby="parca-baslik">
@@ -93,7 +102,7 @@
       {{ bildirim('Bu servise henüz parça eklenmedi.') }}
     {% endif %}
     {% if not parca_duzenlenebilir %}
-      {{ bildirim('Faturalanmış veya teslim edilmiş kayıtta parça eklenemez ya da kaldırılamaz.') }}
+      {{ bildirim('Kapalı veya faturalanmış kayıtta parça eklenemez ya da kaldırılamaz.') }}
     {% elif stok_parcalari %}
       <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none, _anchor='parcalar') }}">
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
@@ -183,6 +192,8 @@
       {% else %}
         {{ bildirim('Henüz tahsilat kaydı yok.') }}
       {% endif %}
+    {% elif onarimsiz_kapali %}
+      {{ bildirim('Onarımsız kapatılan bu servis için fatura veya tahsilat kaydı oluşturulamaz.') }}
     {% elif kayit.durum_id == 'DRM-04' %}
       {{ bildirim('Bu servis için henüz fatura oluşturulmadı.') }}
       <form method="post" action="{{ url_for('servis_detayi', servis_id=kayit.servis_id, q=arama or none, filtre=filtre or none, _anchor='fatura') }}">

@@ -43,6 +43,9 @@ jobs:
           PGPASSWORD: test-fixture
         run: |
           docker exec -i -e PGPASSWORD "$POSTGRES_CONTAINER" psql -Xq -h 127.0.0.1 -U teknik_servis -d teknik_servis_test -v ON_ERROR_STOP=1 --single-transaction -f - < Teknik_Servis.sql
+          for migration in migrations/[0-9][0-9][0-9]-*.sql; do
+            docker exec -i -e PGPASSWORD "$POSTGRES_CONTAINER" psql -Xq -h 127.0.0.1 -U teknik_servis -d teknik_servis_test -v ON_ERROR_STOP=1 -o /dev/null -f - < "$migration"
+          done
           docker exec -i -e PGPASSWORD "$POSTGRES_CONTAINER" psql -Xq -h 127.0.0.1 -U teknik_servis -d teknik_servis_test -v ON_ERROR_STOP=1 -o /dev/null -f - < tests/veritabani.sql
       - name: Servis akışını test et
         env:

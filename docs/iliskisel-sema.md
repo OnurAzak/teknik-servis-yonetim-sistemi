@@ -4,6 +4,8 @@ Bu şema [Teknik_Servis.sql](../Teknik_Servis.sql) ile aynı tablo ve sütun adl
 
 **PK:** birincil anahtar · **FK:** yabancı anahtar · **UQ:** benzersiz · **?**: NULL olabilir. Diğer alanlar zorunludur. `timestamp`, saat dilimi içermeyen PostgreSQL türüdür.
 
+`SemaSurumu`, kurulumu takip eden teknik tablodur. Aşağıdaki 16 iş tablosuna ve ER diyagramına dahil değildir.
+
 ## Tablolar
 
 **Kişiler**

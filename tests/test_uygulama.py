@@ -166,6 +166,37 @@ class ServisAkisiTesti(unittest.TestCase):
             with self.subTest(fiste=bilgi):
                 self.assertIn(bilgi, teslim_fisi)
 
+    def test_onarimsiz_kapatilan_servisler_aktif_listede_yok(self):
+        self.sayfa("/")
+        for durum, etiket, gerekli_tespit in (
+            ("DRM-06", "İptal Edildi", False),
+            ("DRM-07", "Onarılamadı", True),
+        ):
+            with self.subTest(durum=durum):
+                servis = self.gonder(
+                    "/", cihaz="CHZ-01", personel="K-03", kategori="KTG-01", ariza="Onarımsız kapanış testi",
+                )
+                servis_id = parse_qs(urlsplit(servis.location).query)["q"][0]
+                detay = f"/servis/{servis_id}"
+                aktif = f"/?q={servis_id}&filtre=aktif"
+                self.assertIn(detay, self.sayfa(aktif))
+                if gerekli_tespit:
+                    self.assertNotIn(f'value="{durum}"', self.sayfa(detay))
+                    self.gonder(detay, durum="DRM-02", aciklama="Arıza incelendi.")
+                self.assertIn(f'value="{durum}"', self.sayfa(detay))
+                bos_not = self.gonder(detay, 400, durum=durum, aciklama="  ")
+                self.assertIn("gerekçe yaz", bos_not.get_data(as_text=True))
+                sonuc = self.gonder(detay, durum=durum, aciklama="İşlem tamamlanmadan kapatıldı.")
+                html = self.sayfa(sonuc.location)
+                self.assertIn(f"<dt>Durum</dt><dd>{etiket}</dd>", html)
+                self.assertIn("gerekçesi kaydedildi.", html)
+                self.assertIn("İşlem tamamlanmadan kapatıldı.", html)
+                self.assertNotIn("Durumu kaydet", html)
+                self.assertNotIn("Fatura oluştur</button>", html)
+                self.assertNotIn(detay, self.sayfa(aktif))
+                self.assertIn(detay, self.sayfa(f"/?q={servis_id}&filtre={durum}"))
+                self.assertEqual(self.client.get(f"{detay}/teslim-fisi").status_code, 404)
+
     def test_raporda_fatura_ve_odeme_tarihleri(self):
         kimlik = uuid4().hex
         servis_id, fatura_id = f"SRV-{kimlik}", f"FTR-{kimlik}"

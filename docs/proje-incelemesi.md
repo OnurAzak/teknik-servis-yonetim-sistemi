@@ -18,11 +18,13 @@
 
 İşlem onayları başarılı kayıttan sonra bir kez gösterilir. Rapor okumaya ve aramaya yapılan normal boş sonuçlar bilgi olarak gösterilir; form ve istek hataları ayrıdır.
 
-## Önerilen sıra
+## Yol haritası
 
-1. **İptal ve onarılamadı akışı.** Şu an durum yordamı yalnızca kabul, tespit, parça bekleme, onarım ve teslim geçişlerine izin veriyor. Tamir edilemeyen veya müşterinin geri aldığı cihaz açık kalıyor. Yeni durumları eklemeden önce parça, stok ve varsa fatura ve ödeme için ne olacağını belirle.
-2. **Katalog yönetimi.** Marka, model, cihaz türü, teknisyen, arıza kategorisi ve tedarikçi SQL'de kayıtlı; uygulama bunları seçtiriyor, yönetmiyor. Örnek veriyi aşmak için önce model, teknisyen ve kategori ekleme/düzenleme ekranları değerlendirilebilir. Mevcut kayıt bağlantılarını korumak için kullanımda olan seçenekleri pasife almak daha uygun olabilir.
-3. **Mevcut veritabanını güncelleme.** Yerel betik şemayı boş veritabanına kuruyor. Dolu bir veritabanında gelecekteki şema değişiklikleri için sürümlü SQL güncellemeleri ve yükseltme testi ekle.
-4. **Çok kullanıcıya açma ancak gerekirse.** Uygulama yalnızca yerel bilgisayarda çalışıyor ve personel ataması giriş hesabı değil. Paylaşımlı kullanım gündeme gelirse kullanıcı girişi, işlem yetkisi ve işlem yapan kişinin kaydını önce tasarla.
+| Sıra | Aşama | Durum ve bitiş ölçütü |
+|---|---|---|
+| 1 | Servis kapanışı ve veritabanı güncellemesi | Tamamlandı: İptal/Onarılamadı geçmişe yazılır, aktif listeden çıkar, faturalı kayıt korunur. İlk sürümlü SQL güncellemesi mevcut veriye uygulanabilir. |
+| 2 | Katalog yönetimi | Sırada: model, teknisyen ve arıza kategorisi uygulamadan eklenip düzenlenebilir; pasif seçenekler yeni formlarda görünmez, geçmiş kayıtlar korunur. İhtiyaç varsa cihaz türü ve tedarikçi aynı yöntemle eklenir. |
+| 3 | Teslim provası ve testler | Bir örnek cihazı baştan sona normal akışla, bir diğerini onarımsız kapanışla işlet. Fatura, stok, tahsilat, yazdırma ve mevcut veritabanından yükseltmeyi doğrula; kurulum talimatını başka bir makinede izle. |
+| 4 | Paylaşımlı kullanım | İhtiyaç olursa başla: kullanıcı hesabı, işlem yetkileri ve işlem yapan kişinin kaydı. Faturalı servis iptali, para iadesi veya onarımsız cihaz için iade belgesi gerekiyorsa kuralları ayrı belirle. |
 
 Karşılaştırma için [auto-repair-saas](https://github.com/wangonya/auto-repair-saas#modules) iş öncesi teklif/onay ile araç, kişi ve personel yönetimini ayrı modüllerde ele alıyor. Bu ayrım, katalog yönetimi ve gerekirse müşteri onayı için fikir veriyor. [Bucks](https://github.com/nirnejak/store-management-app) da bir tamir dükkânı uygulaması; README kurulumu anlatıyor fakat özellikler hakkında ayrıntı vermiyor.

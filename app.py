@@ -34,7 +34,7 @@ LIST_SQL = """
                  k."AD", k."Soyad", m.model_adi, d.seri_no, ds.durum_adi)), lower(%(arama)s)) > 0
       AND CASE %(filtre)s
         WHEN '' THEN true
-        WHEN 'aktif' THEN s.durum_id <> 'DRM-05'
+        WHEN 'aktif' THEN s.durum_id <> ALL(%(kapali)s)
         WHEN 'tahsilat' THEN EXISTS (
             SELECT 1 FROM public."Fatura" f
             WHERE f.servis_id = s.servis_id
@@ -48,14 +48,14 @@ LIST_SQL = """
 
 OZET_SQL = """
     SELECT
-        (SELECT count(*) FROM public."ServisKaydi" WHERE durum_id <> 'DRM-05') AS aktif,
+        (SELECT count(*) FROM public."ServisKaydi" WHERE durum_id <> ALL(%(kapali)s)) AS aktif,
         (SELECT count(*) FROM public."ServisKaydi" WHERE durum_id = 'DRM-03') AS parca_bekleyen,
         (SELECT COALESCE(sum(f."genel_ödeme" - COALESCE((
             SELECT sum(o.odenen_tutar) FROM public."Odeme" o WHERE o.fatura_id = f.fatura_id
         ), 0)), 0)
          FROM public."Fatura" f
          WHERE f."ödeme_durumu" IN ('Ödenmedi', 'Kısmi Ödendi')) AS kalan_tahsilat,
-        (SELECT count(*) FROM public."YedekParça" WHERE stok_adedi <= %s) AS az_stok
+        (SELECT count(*) FROM public."YedekParça" WHERE stok_adedi <= %(stok_esigi)s) AS az_stok
 """
 
 DURUM_LISTESI_SQL = """
@@ -167,6 +167,7 @@ STOKTAKI_PARCALAR_SQL = """
 
 PARCA_HATALARI = {
     "Faturalanmış veya teslim edilmiş servisin parçaları değiştirilemez.",
+    "İptal edilen veya onarılamayan servisin parçaları değiştirilemez.",
     "Parça cihazın modeliyle uyumlu değil.",
 }
 
@@ -207,12 +208,23 @@ FATURA_HATALARI = {
     "Tahsilat toplamı fatura tutarını aşamaz.",
 }
 
+ONARIMSIZ_DURUMLAR = {
+    "DRM-06": "Servis iptal edildi ve gerekçesi kaydedildi.",
+    "DRM-07": "Servis onarılamadı olarak kapatıldı ve gerekçesi kaydedildi.",
+}
+KAPALI_DURUMLAR = ("DRM-05", *ONARIMSIZ_DURUMLAR)
+DURUM_HATALARI = {
+    "Teslim için faturanın kapanmış olması gerekir.",
+    "Faturalanmış servis onarımsız kapatılamaz.",
+    "Kapatmak için 1–500 karakterlik bir gerekçe yaz.",
+}
+
 # Bu liste yalnızca form seçeneklerini belirler; geçişi PostgreSQL doğrular.
 FORM_GECISLERI = {
-    "DRM-01": ["DRM-02"],
-    "DRM-02": ["DRM-03", "DRM-04"],
-    "DRM-03": ["DRM-02", "DRM-04"],
-    "DRM-04": ["DRM-05"],
+    "DRM-01": ["DRM-02", "DRM-06"],
+    "DRM-02": ["DRM-03", "DRM-04", *ONARIMSIZ_DURUMLAR],
+    "DRM-03": ["DRM-02", "DRM-04", *ONARIMSIZ_DURUMLAR],
+    "DRM-04": ["DRM-05", "DRM-06"],
 }
 
 DB_YOK = (
@@ -280,7 +292,7 @@ def veritabani_hatasi():
 
 def servis_filtresi():
     filtre = request.args.get("filtre", "")
-    return filtre if filtre in ("aktif", "tahsilat", *FORM_GECISLERI, "DRM-05") else ""
+    return filtre if filtre in ("aktif", "tahsilat", *FORM_GECISLERI, *KAPALI_DURUMLAR) else ""
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -324,8 +336,9 @@ def anasayfa():
 
     try:
         with baglan() as conn:
-            kayitlar = conn.execute(LIST_SQL, {"arama": arama, "filtre": filtre}).fetchall()
-            ozet = conn.execute(OZET_SQL, (AZ_STOK_ESIGI,)).fetchone()
+            kapali = list(KAPALI_DURUMLAR)
+            kayitlar = conn.execute(LIST_SQL, {"arama": arama, "filtre": filtre, "kapali": kapali}).fetchall()
+            ozet = conn.execute(OZET_SQL, {"stok_esigi": AZ_STOK_ESIGI, "kapali": kapali}).fetchone()
             durumlar = conn.execute(DURUM_LISTESI_SQL).fetchall()
             cihazlar = conn.execute(DEVICE_SQL).fetchall()
             teknisyenler = conn.execute(STAFF_SQL).fetchall()
@@ -704,7 +717,11 @@ def servis_detayi(servis_id):
         elif islem != "durum":
             abort(400)
         elif not 1 <= len(not_metni) <= 500 or not 1 <= len(yeni_durum) <= 120:
-            hata, kod = "Bir durum seç ve 1–500 karakterlik işlem notu yaz.", 400
+            hata = (
+                "Kapatmak için 1–500 karakterlik bir gerekçe yaz."
+                if yeni_durum in ONARIMSIZ_DURUMLAR else "Bir durum seç ve 1–500 karakterlik işlem notu yaz."
+            )
+            kod = 400
         else:
             try:
                 with baglan() as conn:
@@ -714,7 +731,7 @@ def servis_detayi(servis_id):
                     )
             except psycopg.errors.RaiseException as exc:
                 mesaj = exc.diag.message_primary
-                if mesaj == "Teslim için faturanın kapanmış olması gerekir.":
+                if mesaj in DURUM_HATALARI:
                     hata = mesaj
                 else:
                     hata = "Bu durum geçişi yapılamadı. Güncel durumu kontrol edip tekrar dene."
@@ -722,11 +739,11 @@ def servis_detayi(servis_id):
             except psycopg.OperationalError:
                 return veritabani_hatasi()
             else:
-                flash(
-                    "Cihaz teslim edildi. Teslim fişi hazır."
-                    if yeni_durum == "DRM-05" else "Servis durumu güncellendi ve işlem notu kaydedildi.",
-                    "durum",
-                )
+                if yeni_durum == "DRM-05":
+                    mesaj = "Cihaz teslim edildi. Teslim fişi hazır."
+                else:
+                    mesaj = ONARIMSIZ_DURUMLAR.get(yeni_durum, "Servis durumu güncellendi ve işlem notu kaydedildi.")
+                flash(mesaj, "durum")
                 return redirect(
                     url_for("servis_detayi", servis_id=servis_id, q=arama or None,
                             filtre=filtre or None, _anchor="durum-baslik"), code=303,
@@ -740,7 +757,8 @@ def servis_detayi(servis_id):
             gecmis = conn.execute(HISTORY_SQL, (servis_id,)).fetchall()
             fatura_satirlari = conn.execute(INVOICE_SQL, (servis_id,)).fetchall()
             kullanilan_parcalar = conn.execute(KULLANILAN_PARCALAR_SQL, (servis_id,)).fetchall()
-            parca_duzenlenebilir = not fatura_satirlari and kayit["durum_id"] != "DRM-05"
+            onarimsiz_kapali = kayit["durum_id"] in ONARIMSIZ_DURUMLAR
+            parca_duzenlenebilir = not fatura_satirlari and kayit["durum_id"] not in KAPALI_DURUMLAR
             stok_parcalari = (
                 conn.execute(STOKTAKI_PARCALAR_SQL, (kayit["model_id"],)).fetchall()
                 if parca_duzenlenebilir else []
@@ -761,6 +779,13 @@ def servis_detayi(servis_id):
         elif fatura["odeme_durumu"] not in ("Ödendi", "Ücret Yok"):
             teslim_engeli = f"Cihazı teslim etmek için kalan {para(bakiye)} tahsilatı kaydet."
 
+    secenekler = [
+        s for s in secenekler
+        if not (teslim_engeli and s["durum_id"] == "DRM-05")
+        and not (fatura and s["durum_id"] in ONARIMSIZ_DURUMLAR)
+    ]
+    kapatma_secenegi_var = any(s["durum_id"] in ONARIMSIZ_DURUMLAR for s in secenekler)
+
     odeme_istegi = request.form.get("odeme_istegi", "")
     if not re.fullmatch(r"[0-9a-f]{32}", odeme_istegi):
         odeme_istegi = uuid4().hex
@@ -770,6 +795,7 @@ def servis_detayi(servis_id):
     return render_template(
         "servis_detayi.html", kayit=kayit, gecmis=gecmis,
         secenekler=secenekler, teslim_engeli=teslim_engeli, arama=arama, filtre=filtre, hata=hata,
+        onarimsiz_kapali=onarimsiz_kapali, kapatma_secenegi_var=kapatma_secenegi_var,
         yeni_durum=yeni_durum, not_metni=not_metni,
         fatura=fatura, odemeler=odemeler, odenen=odenen, bakiye=bakiye,
         fatura_hatasi=fatura_hatasi, odeme_turleri=ODEME_TURLERI,
@@ -787,6 +813,8 @@ def teslim_fisi(servis_id):
             kayit = conn.execute(DETAIL_SQL, (servis_id,)).fetchone()
             if kayit is None:
                 abort(404, description="Bu servis kaydı bulunamadı. Servis numarasını kontrol et.")
+            if kayit["durum_id"] in ONARIMSIZ_DURUMLAR:
+                abort(404, description="Onarımsız kapatılan servisler için onarım teslim fişi oluşturulmaz.")
             if kayit["durum_id"] != "DRM-05":
                 abort(404, description="Teslim fişi ancak cihaz teslim edildikten sonra açılabilir.")
             gecmis = conn.execute(HISTORY_SQL, (servis_id,)).fetchall()

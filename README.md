@@ -11,9 +11,9 @@ bash scripts/yerel-db.sh baslat
 bash scripts/yerel-db.sh test
 ```
 
-`baslat`, kullanıcı dizini altında projeye ait PostgreSQL sunucusunu ve örnek verili `teknik_servis_demo` veritabanını hazırlar. Sunucu yalnızca yerel soketten dinler. Komutu tekrar çalıştırmak mevcut demo verisini korur. İlk kurulumdaki bağlantı komutu terminalde gösterilir.
+`baslat`, kullanıcı dizini altında projeye ait PostgreSQL sunucusunu ve örnek verili `teknik_servis_demo` veritabanını hazırlar. Sunucu yalnızca yerel soketten dinler. Komutu tekrar çalıştırmak mevcut demo verisini korur ve uygulanmamış SQL güncellemelerini yükler. İlk kurulumdaki bağlantı komutu terminalde gösterilir.
 
-`test`, her çalıştırmada şemayı geçici bir veritabanına kurar, SQL testlerini çalıştırır ve o veritabanını kaldırır. Demo verisi testlerden etkilenmez. Sunucuyu kapatmak için `bash scripts/yerel-db.sh dur` çalıştırın.
+`test`, her çalıştırmada şemayı ve SQL güncellemelerini geçici bir veritabanına kurar, SQL testlerini çalıştırır ve o veritabanını kaldırır. Demo verisi testlerden etkilenmez. Sunucuyu kapatmak için `bash scripts/yerel-db.sh dur` çalıştırın.
 
 Python ortamını kurduktan sonra `bash scripts/yerel-db.sh test-tumu` ile SQL kontrollerinin ardından müşteri kabulü, stok, fatura, tahsilat ve teslim akışını aynı geçici veritabanında sınayabilirsin. GitHub Actions bu kontrolleri PostgreSQL 18 üzerinde `main` dalına açılan PR'larda ve `main` güncellemelerinde çalıştırır.
 
@@ -59,6 +59,12 @@ Servis detayında kayıt **Onarıldı** durumuna geldiğinde **Fatura oluştur**
 
 **Tahsilatı kaydet** formu, alınan ödemeyi kaydeder ve kalan bakiyeyi günceller. Kısmi ödeme yapılabilir. Fatura tamamen ödendiğinde veya ücret sıfır olduğunda cihaz teslim edilebilir. Ödeme geçmişi aynı servis detayında görünür.
 
+### İptal ve onarılamadı
+
+Servis detayında müşteri vazgeçtiğinde **İptal Edildi**, arıza tespiti başladıktan sonra onarım mümkün değilse **Onarılamadı** seçilebilir. İşlem notuna kapatma gerekçesi yazılır. İki durum da servisi aktif listeden çıkarır; **Servis filtresi** üzerinden kayıt ve geçmişi yine açabilirsin.
+
+Kullanılmayan parçayı kapatmadan önce **Kaldır** ile stoka iade et. Kapatma, kayıtta kalan parçaları ve stok adedini değiştirmez. Kapatılan işlem yeniden açılamaz ve yeni fatura oluşturulamaz. Daha önce fatura kesilmiş bir servis bu yolla kapatılamaz; normal tahsilat ve teslim süreci devam eder.
+
 ### Yazdırılabilir teslim fişi
 
 Cihaz **Teslim Edildi** durumuna geçince servis detayında **Teslim fişini aç** bağlantısı görünür. Fişte cihaz, onarım ve teslim notları, kullanılan parçalar ve ödeme özeti yer alır. **Yazdır** ile tarayıcının yazdırma penceresini açıp kâğıda veya PDF olarak kaydedebilirsin.
@@ -74,10 +80,11 @@ PostgreSQL **18.7** ve **19.0** ile doğrulandı. Komutları bağlantı yetkisi 
 ```sh
 createdb -U postgres teknik_servis_demo
 psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 --single-transaction -f Teknik_Servis.sql
+psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f migrations/001-servis-kapatma.sql
 psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f tests/veritabani.sql
 ```
 
-İlk komut boş bir demo veritabanı oluşturur. İkinci komut şemayı ve örnek kayıtları tek işlemde yükler; hata olursa yüklemeyi geri alır. Üçüncü komut iş kurallarını kontrol eder ve test kayıtlarını geri alır. Başarılı çalıştırma `Veritabanı kontrolleri geçti.` mesajını verir. SQL dosyası temiz kurulum içindir; önceki sürümün bulunduğu veritabanına yeniden içe aktarmayın.
+İlk komut boş bir demo veritabanı oluşturur. İkinci komut şemayı ve örnek kayıtları tek işlemde yükler; hata olursa yüklemeyi geri alır. Üçüncü komut sürümlü şema güncellemesini uygular; tekrar çalıştırılırsa uygulanmış sürümü atlar. Son komut iş kurallarını kontrol eder ve test kayıtlarını geri alır. Başarılı çalıştırma `Veritabanı kontrolleri geçti.` mesajını verir. `Teknik_Servis.sql` temiz kurulum içindir. Önceki şema kuruluysa yalnızca `migrations/` altındaki güncelleme dosyalarını numara sırasıyla uygulayın.
 
 ## Veritabanı modeli
 
@@ -88,7 +95,7 @@ psql -X -U postgres -d teknik_servis_demo -v ON_ERROR_STOP=1 -f tests/veritabani
 ## İş kuralları
 
 - `Kisi` üst türdür. `Musteri` ve `Personel` ortak kişi anahtarını kullanır. Bir kişi iki rolü de taşıyabilir.
-- Servis kaydı arıza açıklaması, cihaz, kategori ve teknisyen ile açılır. Durum akışı: **Kabul Edildi → Arıza Tespitte → Onarıldı → Teslim Edildi**. Tespit sırasında kayıt **Parça Bekliyor** durumuna alınabilir. Yordam her geçişi geçmişe ekler.
+- Servis kaydı arıza açıklaması, cihaz, kategori ve teknisyen ile açılır. Durum akışı: **Kabul Edildi → Arıza Tespitte → Onarıldı → Teslim Edildi**. Tespit sırasında kayıt **Parça Bekliyor** durumuna alınabilir. Faturasız servis iptal edilebilir; tespit veya parça bekleme aşamasında onarılamadı olarak kapatılabilir. Yordam her geçişi geçmişe ekler.
 - Cihazın modeliyle uyumlu parça kullanılır. Stokta yeterli adet olmalı; kullanım güncellenirse fark işlenir, kayıt silinirse parça stoka döner. Fatura kesildikten sonra parça kullanım satırları sabit kalır.
 - Onarımı tamamlanan servise tek fatura kesilir. Tutar, parça kullanım kayıtlarındaki birim fiyatlar ile işçilikten hesaplanır. Bu projenin garanti kuralında garantili cihaz için ücret alınmaz.
 - Ödeme tutarı pozitif olmalı ve kalan bakiyeyi aşmamalıdır. Fatura tamamen ödenince veya tutar sıfırsa cihaz teslim edilebilir. Teslimden sonra tahsilat değiştirilmez.
