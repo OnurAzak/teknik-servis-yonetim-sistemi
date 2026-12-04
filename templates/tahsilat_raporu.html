@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tahsilat raporu · Teknik Servis</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='servis.css') }}">
+</head>
+<body>
+<main>
+  <p><a href="{{ url_for('anasayfa') }}">← Servis kayıtlarına dön</a></p>
+  <h1>Tahsilat raporu</h1>
+  <section aria-labelledby="tarih-araligi">
+    <h2 id="tarih-araligi">Tarih aralığı</h2>
+    <p>Başlangıç ve bitiş günleri rapora dahildir.</p>
+    {% if hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
+    <form method="get" action="{{ url_for('tahsilat_raporu') }}">
+      <div class="form-grid">
+        <div><label for="baslangic">Başlangıç</label>
+          <input type="date" id="baslangic" name="baslangic" value="{{ baslangic }}" required></div>
+        <div><label for="bitis">Bitiş</label>
+          <input type="date" id="bitis" name="bitis" value="{{ bitis }}" required></div>
+      </div>
+      <div class="actions"><button>Raporu göster</button>
+        <a href="{{ url_for('tahsilat_raporu') }}">Bu aya dön</a></div>
+    </form>
+  </section>
+  {% if not hata %}
+    <section aria-labelledby="rapor-ozeti">
+      <h2 id="rapor-ozeti">Dönem özeti</h2>
+      <dl>
+        <dt>Faturalanan tutar</dt><dd>{{ faturalanan | para }} · {{ fatura_adedi }} fatura</dd>
+        <dt>Tahsil edilen tutar</dt><dd>{{ tahsil_edilen | para }} · {{ odeme_adedi }} ödeme</dd>
+      </dl>
+      <p>Faturalar fatura tarihine, tahsilatlar ödemenin alındığı tarihe göre hesaplanır.</p>
+    </section>
+    <section aria-labelledby="odeme-turleri">
+      <h2 id="odeme-turleri">Ödeme türüne göre tahsilat</h2>
+      {% if odeme_turleri %}
+        <div class="tablo">
+          <table aria-label="Ödeme türüne göre tahsilat">
+            <thead><tr><th>Ödeme türü</th><th>Ödeme sayısı</th><th>Tutar</th></tr></thead>
+            <tbody>
+              {% for satir in odeme_turleri %}
+                <tr><td>{{ satir.odeme_turu }}</td><td>{{ satir.odeme_adedi }}</td><td>{{ satir.tahsil_edilen | para }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p>Bu tarih aralığında tahsilat yok.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+</main>
+</body>
+</html>

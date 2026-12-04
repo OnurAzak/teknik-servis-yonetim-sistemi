@@ -4,6 +4,7 @@ import hmac
 import os
 import re
 import secrets
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
@@ -178,6 +179,24 @@ INVOICE_SQL = """
     LEFT JOIN public."Odeme" o ON o.fatura_id = f.fatura_id
     WHERE f.servis_id = %s
     ORDER BY o.odeme_tarihi DESC, o.odeme_id DESC
+"""
+
+TAHSILAT_RAPORU_SQL = """
+    WITH faturalar AS (
+        SELECT count(*) AS fatura_adedi, COALESCE(sum("genel_ödeme"), 0) AS faturalanan
+        FROM public."Fatura"
+        WHERE fatura_tarihi >= %(baslangic)s
+          AND fatura_tarihi < %(bitis)s::date + INTERVAL '1 day'
+    ), tahsilatlar AS (
+        SELECT odeme_turu, count(*) AS odeme_adedi, sum(odenen_tutar) AS tahsil_edilen
+        FROM public."Odeme"
+        WHERE odeme_tarihi >= %(baslangic)s
+          AND odeme_tarihi < %(bitis)s::date + INTERVAL '1 day'
+        GROUP BY odeme_turu
+    )
+    SELECT fatura_adedi, faturalanan, odeme_turu, odeme_adedi, tahsil_edilen
+    FROM faturalar LEFT JOIN tahsilatlar ON true
+    ORDER BY odeme_turu
 """
 
 ODEME_TURLERI = ("Nakit", "Kredi Kartı", "Havale / EFT")
@@ -725,6 +744,46 @@ def teslim_fisi(servis_id):
         "teslim_fisi.html", kayit=kayit, teslim=teslim, onarim=onarim,
         parcalar=parcalar, fatura=fatura, odemeler=odemeler, odenen=odenen, bakiye=bakiye,
         arama=request.args.get("q", "").replace("\0", "").strip()[:120], filtre=servis_filtresi(),
+    )
+
+
+@app.get("/raporlar/tahsilat")
+def tahsilat_raporu():
+    baslangic = request.args.get("baslangic", "")
+    bitis = request.args.get("bitis", "")
+    hata = None
+    if "baslangic" in request.args or "bitis" in request.args:
+        try:
+            ilk_gun, son_gun = date.fromisoformat(baslangic), date.fromisoformat(bitis)
+            if ilk_gun.isoformat() != baslangic or son_gun.isoformat() != bitis:
+                raise ValueError
+        except ValueError:
+            hata = "Geçerli bir başlangıç ve bitiş tarihi seç."
+        else:
+            if ilk_gun > son_gun:
+                hata = "Başlangıç tarihi bitiş tarihinden sonra olamaz."
+
+    if hata:
+        return render_template("tahsilat_raporu.html", baslangic=baslangic, bitis=bitis, hata=hata), 400
+
+    try:
+        with baglan() as conn:
+            if not baslangic:
+                son_gun = conn.execute("SELECT CURRENT_DATE AS bugun").fetchone()["bugun"]
+                ilk_gun = son_gun.replace(day=1)
+            satirlar = conn.execute(
+                TAHSILAT_RAPORU_SQL, {"baslangic": ilk_gun, "bitis": son_gun},
+            ).fetchall()
+    except psycopg.OperationalError:
+        return DB_YOK, 503
+
+    odeme_turleri = [satir for satir in satirlar if satir["odeme_turu"] is not None]
+    return render_template(
+        "tahsilat_raporu.html", baslangic=ilk_gun.isoformat(), bitis=son_gun.isoformat(),
+        fatura_adedi=satirlar[0]["fatura_adedi"], faturalanan=satirlar[0]["faturalanan"],
+        odeme_adedi=sum(satir["odeme_adedi"] for satir in odeme_turleri),
+        tahsil_edilen=sum((satir["tahsil_edilen"] for satir in odeme_turleri), Decimal("0.00")),
+        odeme_turleri=odeme_turleri,
     )
 
 

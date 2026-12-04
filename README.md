@@ -63,6 +63,10 @@ Servis detayında kayıt **Onarıldı** durumuna geldiğinde **Fatura oluştur**
 
 Cihaz **Teslim Edildi** durumuna geçince servis detayında **Teslim fişini aç** bağlantısı görünür. Fişte cihaz, onarım ve teslim notları, kullanılan parçalar ve ödeme özeti yer alır. **Yazdır** ile tarayıcının yazdırma penceresini açıp kâğıda veya PDF olarak kaydedebilirsin.
 
+### Tahsilat raporu
+
+Ana ekrandan **Tahsilat raporu** bağlantısını açıp başlangıç ve bitiş tarihini seç. İki tarih de aralığa dahildir. **Faturalanan tutar** aralıkta oluşturulan faturaları, **Tahsil edilen tutar** ise faturası başka bir tarihte kesilmiş olsa bile aralıkta alınan ödemeleri toplar. Ödemeler ayrıca türlerine göre gösterilir. Sayfa ilk açıldığında bu ayın başından bugüne kadar olan veriler gelir.
+
 ## Başka bir PostgreSQL sunucusuna kurulum
 
 PostgreSQL **18.7** ve **19.0** ile doğrulandı. Komutları bağlantı yetkisi olan PostgreSQL kullanıcısıyla, repo dizininde çalıştırın. `postgres` yerine gerekiyorsa kendi kullanıcı adınızı yazın.

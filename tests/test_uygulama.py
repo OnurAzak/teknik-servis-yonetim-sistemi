@@ -133,3 +133,51 @@ class ServisAkisiTesti(unittest.TestCase):
         ):
             with self.subTest(fiste=bilgi):
                 self.assertIn(bilgi, teslim_fisi)
+
+    def test_raporda_fatura_ve_odeme_tarihleri(self):
+        kimlik = uuid4().hex
+        servis_id, fatura_id = f"SRV-{kimlik}", f"FTR-{kimlik}"
+        with baglan() as conn:
+            conn.execute(
+                'CALL public."sp_YeniServisKaydiAc"(%s, %s, %s, %s, %s, %s, %s)',
+                (servis_id, f"GCM-A-{kimlik}", "CHZ-01", "K-03", "KTG-01", "Rapor testi", 1000),
+            )
+            for sira, durum in enumerate(("DRM-02", "DRM-04")):
+                conn.execute(
+                    'CALL public."sp_ServisDurumGuncelle"(%s, %s, %s, %s)',
+                    (servis_id, durum, f"GCM-{sira}-{kimlik}", "Rapor testi"),
+                )
+            conn.execute('CALL public."sp_FaturaOlustur"(%s, %s)', (fatura_id, servis_id))
+            conn.execute(
+                'UPDATE public."Fatura" SET fatura_tarihi = %s WHERE fatura_id = %s',
+                ("2031-01-31 23:59:59.999999", fatura_id),
+            )
+            for sira, (tur, tutar, tarih) in enumerate((
+                ("Nakit", 200, "2031-02-01 00:00:00"),
+                ("Kredi Kartı", 100, "2031-02-28 23:59:59.999999"),
+                ("Nakit", 250, "2031-03-01 00:00:00"),
+            )):
+                conn.execute(
+                    'INSERT INTO public."Odeme" (odeme_id, fatura_id, odeme_turu, odenen_tutar, odeme_tarihi) '
+                    'VALUES (%s, %s, %s, %s, %s)',
+                    (f"ODM-{sira}-{kimlik}", fatura_id, tur, tutar, tarih),
+                )
+
+        yol = "/raporlar/tahsilat"
+        self.assertIn("Tarih aralığı", self.sayfa(yol))
+        ocak = self.sayfa(f"{yol}?baslangic=2031-01-31&bitis=2031-01-31")
+        self.assertIn("<dt>Faturalanan tutar</dt><dd>1000,00 TL · 1 fatura</dd>", ocak)
+        self.assertIn("<dt>Tahsil edilen tutar</dt><dd>0,00 TL · 0 ödeme</dd>", ocak)
+        self.assertIn("Bu tarih aralığında tahsilat yok.", ocak)
+        subat = self.sayfa(f"{yol}?baslangic=2031-02-01&bitis=2031-02-28")
+        self.assertIn("<dt>Faturalanan tutar</dt><dd>0,00 TL · 0 fatura</dd>", subat)
+        self.assertIn("<dt>Tahsil edilen tutar</dt><dd>300,00 TL · 2 ödeme</dd>", subat)
+        self.assertIn("<td>Nakit</td><td>1</td><td>200,00 TL</td>", subat)
+        self.assertIn("<td>Kredi Kartı</td><td>1</td><td>100,00 TL</td>", subat)
+        for aralik in (
+            "baslangic=2031-02-30&bitis=2031-03-01",
+            "baslangic=2031-03-01&bitis=2031-02-28",
+            "baslangic=2031-02-01",
+        ):
+            with self.subTest(aralik=aralik):
+                self.assertEqual(self.client.get(f"{yol}?{aralik}").status_code, 400)

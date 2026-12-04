@@ -9,7 +9,10 @@
 <body>
 <main>
   <h1>Teknik Servis</h1>
-  <p><a href="{{ url_for('parca_katalogu') }}">Yedek parça kataloğu ve stok</a></p>
+  <nav class="actions" aria-label="Teknik servis">
+    <a href="{{ url_for('parca_katalogu') }}">Yedek parça kataloğu ve stok</a>
+    <a href="{{ url_for('tahsilat_raporu') }}">Tahsilat raporu</a>
+  </nav>
   <section aria-labelledby="ozet">
     <h2 id="ozet">Servis özeti</h2>
     <div class="ozet-grid">
