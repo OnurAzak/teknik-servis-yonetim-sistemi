@@ -29,11 +29,11 @@ $$;
 SET LOCAL search_path TO '';
 
 SELECT pg_temp.dogrula(
-    (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public') = 16
+    (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public' AND tablename <> 'SemaSurumu') = 16
     AND (SELECT count(*) FROM pg_catalog.pg_proc WHERE pronamespace = 'public'::regnamespace AND prokind = 'p') = 4
     AND (SELECT count(*) FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
          WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal) = 4,
-    '16 tablo, 4 yordam, 4 tetikleyici'
+    '16 iş tablosu, 4 yordam, 4 tetikleyici'
 );
 
 CALL public."sp_YeniServisKaydiAc"('TEST-S1', 'TEST-G1', 'CHZ-01', 'K-03', 'KTG-01', 'Ekran tepki vermiyor', 100);
@@ -96,6 +96,16 @@ SELECT pg_temp.dogrula(
 SELECT pg_temp.reddedilmeli(
     $q$CALL public."sp_ServisDurumGuncelle"('TEST-S1', 'DRM-05', 'TEST-G4', 'Teslim')$q$, 'P0001', 'faturanın kapanmış'
 );
+SELECT pg_temp.reddedilmeli(
+    $q$CALL public."sp_ServisDurumGuncelle"('TEST-S1', 'DRM-06', 'TEST-G99', 'Müşteri talebi')$q$,
+    'P0001', 'Faturalanmış servis'
+);
+SELECT pg_temp.dogrula(
+    (SELECT durum_id = 'DRM-04' FROM public."ServisKaydi" WHERE servis_id = 'TEST-S1')
+    AND (SELECT odenen_tutar = 500 FROM public."Odeme" WHERE odeme_id = 'TEST-O1')
+    AND NOT EXISTS(SELECT 1 FROM public."ServisIslemGeçmişi" WHERE "geçmiş_id" = 'TEST-G99'),
+    'faturalı ve kısmi ödemesi olan kaydın iptali geçmişi ve tahsilatı değiştirmedi'
+);
 UPDATE public."Odeme" SET odenen_tutar = 1950 WHERE odeme_id = 'TEST-O1';
 SELECT pg_temp.dogrula(
     (SELECT "ödeme_durumu" = 'Ödendi' FROM public."Fatura" WHERE fatura_id = 'TEST-F1'), 'ödeme güncellemesi'
@@ -125,6 +135,48 @@ SELECT pg_temp.dogrula(
     'garantili servis ücretsiz'
 );
 CALL public."sp_ServisDurumGuncelle"('TEST-S2', 'DRM-05', 'TEST-G8', 'Ücretsiz teslim');
+
+CALL public."sp_YeniServisKaydiAc"('TEST-S3', 'TEST-G9', 'CHZ-01', 'K-03', 'KTG-01', 'İptal testi', 200);
+SELECT pg_temp.reddedilmeli(
+    $q$CALL public."sp_ServisDurumGuncelle"('TEST-S3', 'DRM-07', 'TEST-G10', 'Henüz tespit yok')$q$,
+    'P0001', 'geçişine'
+);
+SELECT pg_temp.reddedilmeli(
+    $q$CALL public."sp_ServisDurumGuncelle"('TEST-S3', 'DRM-06', 'TEST-G10', E' \t\n')$q$,
+    'P0001', 'gerekçe'
+);
+CALL public."sp_ServisDurumGuncelle"('TEST-S3', 'DRM-06', 'TEST-G10', 'Müşteri işlemi iptal etti.');
+SELECT pg_temp.reddedilmeli(
+    $q$CALL public."sp_ServisDurumGuncelle"('TEST-S3', 'DRM-02', 'TEST-G11', 'Yeniden aç')$q$,
+    'P0001', 'geçişine'
+);
+SELECT pg_temp.dogrula(
+    EXISTS(SELECT 1 FROM public."ServisIslemGeçmişi" WHERE "geçmiş_id" = 'TEST-G10'
+           AND durum_id = 'DRM-06' AND "açıklama" = 'Müşteri işlemi iptal etti.'),
+    'iptal gerekçesi geçmişe yazıldı'
+);
+
+CALL public."sp_YeniServisKaydiAc"('TEST-S4', 'TEST-G11', 'CHZ-01', 'K-03', 'KTG-01', 'Onarılamadı testi', 200);
+CALL public."sp_ServisDurumGuncelle"('TEST-S4', 'DRM-02', 'TEST-G12', 'Arıza tespit edildi.');
+INSERT INTO public."KullanılanParça" VALUES ('TEST-K3', 'TEST-S4', 'PRC-02', 1, 1850);
+CALL public."sp_ServisDurumGuncelle"('TEST-S4', 'DRM-07', 'TEST-G13', 'Onarım mümkün olmadı.');
+SELECT pg_temp.reddedilmeli(
+    $q$DELETE FROM public."KullanılanParça" WHERE "kullanım_id" = 'TEST-K3'$q$, 'P0001', 'parçaları değiştirilemez'
+);
+SELECT pg_temp.reddedilmeli(
+    $q$INSERT INTO public."KullanılanParça" VALUES ('TEST-K4', 'TEST-S4', 'PRC-02', 1, 1850)$q$,
+    'P0001', 'parçaları değiştirilemez'
+);
+SELECT pg_temp.reddedilmeli(
+    $q$CALL public."sp_FaturaOlustur"('TEST-F3', 'TEST-S4')$q$, 'P0001', 'onarımı tamamlanan'
+);
+SELECT pg_temp.dogrula(
+    (SELECT stok_adedi = 13 FROM public."YedekParça" WHERE parca_id = 'PRC-02')
+    AND EXISTS(SELECT 1 FROM public."KullanılanParça" WHERE "kullanım_id" = 'TEST-K3')
+    AND NOT EXISTS(SELECT 1 FROM public."Fatura" WHERE servis_id = 'TEST-S4')
+    AND (SELECT durum_id = 'DRM-07' FROM public."ServisKaydi" WHERE servis_id = 'TEST-S4'),
+    'onarılamayan kayıt kapandı; stok ve parça kaydı korundu, fatura oluşmadı'
+);
 
 SELECT pg_temp.reddedilmeli($q$DELETE FROM public."Musteri" WHERE kisi_id = 'K-01'$q$, '23503|23001');
 SELECT pg_temp.reddedilmeli($q$DELETE FROM public."ArizaKategori" WHERE kategori_id = 'KTG-01'$q$, '23503|23001');

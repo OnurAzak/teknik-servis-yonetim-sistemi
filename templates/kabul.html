@@ -1,3 +1,4 @@
+{% from 'bildirimler.html' import bildirim, basarilar %}
 <!doctype html>
 <html lang="tr">
 <head>
@@ -13,7 +14,7 @@
   <section aria-labelledby="yeni-musteri">
     <h2 id="yeni-musteri">Yeni müşteri</h2>
     <p>Müşteri zaten kayıtlıysa doğrudan cihaz formuna geç.</p>
-    {% if musteri_hatasi %}<p class="hata" role="alert">{{ musteri_hatasi }}</p>{% endif %}
+    {{ bildirim(musteri_hatasi, 'hata') }}
     <form method="post" action="{{ url_for('kabul', _anchor='yeni-musteri') }}">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">
       <input type="hidden" name="islem" value="musteri">
@@ -46,7 +47,13 @@
   </section>
   <section aria-labelledby="yeni-cihaz">
     <h2 id="yeni-cihaz">Yeni cihaz</h2>
-    {% if cihaz_hatasi %}<p class="hata" role="alert">{{ cihaz_hatasi }}</p>{% endif %}
+    {{ basarilar('cihaz-formu') }}
+    {{ bildirim(cihaz_hatasi, 'hata') }}
+    {% if eksikler %}
+      {{ bildirim('Cihaz kaydetmek için eksik bilgiler: ' ~ eksikler|join(', ') ~ '.') }}
+      {% if 'kayıtlı müşteri' in eksikler %}<p><a href="#yeni-musteri">Önce müşteri kaydet</a></p>{% endif %}
+      {% if 'cihaz modeli' in eksikler %}<p><a href="{{ url_for('katalog_yonetimi', tur='model') }}">Model kataloğunu aç</a></p>{% endif %}
+    {% else %}
     <form method="post" action="{{ url_for('kabul', _anchor='yeni-cihaz') }}">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">
       <input type="hidden" name="islem" value="cihaz">
@@ -74,6 +81,7 @@
       </div>
       <button>Cihazı kaydet ve servis formuna geç</button>
     </form>
+    {% endif %}
   </section>
 </main>
 </body>

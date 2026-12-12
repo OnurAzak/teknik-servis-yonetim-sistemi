@@ -3,6 +3,7 @@ body { margin: 0; color: #1d2939; background: #f3f6fa; font: 1rem/1.5 system-ui,
 main { max-width: 68rem; margin: auto; padding: 1.5rem 1rem; }
 section { background: white; border: 1px solid #d7dee8; border-radius: .6rem; padding: 1.15rem; margin-bottom: 1rem; }
 h1, h2, p { margin-top: 0; }
+h1 { overflow-wrap: anywhere; }
 label { display: block; font-weight: 600; }
 input, select, textarea { width: 100%; padding: .5rem; border: 1px solid #66768c; border-radius: .3rem; font: inherit; }
 button { padding: .5rem .8rem; color: white; background: #19498f; border: 1px solid #19498f; border-radius: .3rem; font: inherit; cursor: pointer; }
@@ -12,8 +13,26 @@ button { padding: .5rem .8rem; color: white; background: #19498f; border: 1px so
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .55rem; text-align: left; vertical-align: top; border-bottom: 1px solid #d7dee8; overflow-wrap: anywhere; }
 th { background: #edf2fa; }
-.hata { color: #8b1820; }
+.bildirim { padding: .7rem .85rem; border: 1px solid; border-radius: .35rem; overflow-wrap: anywhere; }
+.bildirim.bilgi { color: #183c70; background: #edf4ff; border-color: #acc6e9; }
+.bildirim.basari { color: #185439; background: #edf8f0; border-color: #a4cfb1; }
+.bildirim.hata { color: #8b1820; background: #fff0f1; border-color: #e4abb0; }
 dl { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: .5rem 1rem; }
 dt { font-weight: 600; }
 dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .gecmis-notu { white-space: pre-wrap; }
+
+.ozet-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+.ozet-karti { display: block; padding: .8rem; color: #19498f; background: #edf2fa; border: 1px solid #d7dee8; border-radius: .4rem; overflow-wrap: anywhere; }
+.ozet-karti strong, .ozet-karti small { display: block; color: #1d2939; }
+.ozet-karti strong { font-size: 1.35rem; }
+
+@media print {
+  body.teslim-fisi { color: #000; background: white; font-size: 10pt; }
+  .teslim-fisi main { max-width: none; padding: 0; }
+  .teslim-fisi .yalniz-ekran { display: none; }
+  .teslim-fisi section { border: 0; border-radius: 0; padding: 0; }
+  .teslim-fisi h2 { break-after: avoid; }
+  .teslim-fisi tr { break-inside: avoid; }
+  .teslim-fisi th { background: white; }
+}

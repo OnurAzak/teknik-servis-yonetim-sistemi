@@ -66,6 +66,13 @@ load_schema() {
     psql "${psql_args[@]}" -q -o /dev/null --single-transaction -d "$1" -f "$repo_dir/Teknik_Servis.sql"
 }
 
+apply_migrations() {
+    local migration
+    for migration in "$repo_dir"/migrations/[0-9][0-9][0-9]-*.sql; do
+        psql "${psql_args[@]}" -q -o /dev/null -d "$1" -f "$migration"
+    done
+}
+
 if [[ "$action" == baslat ]]; then
     db_exists="$(psql "${psql_args[@]}" -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname = 'teknik_servis_demo'")"
     if [[ "$db_exists" != 1 ]]; then
@@ -75,6 +82,7 @@ if [[ "$action" == baslat ]]; then
     if [[ "$schema_exists" != 1 ]]; then
         load_schema teknik_servis_demo
     fi
+    apply_migrations teknik_servis_demo
     printf 'Geliştirme veritabanı hazır: teknik_servis_demo (%s)\n' "$server_version"
     printf 'Yerel bağlantı: psql -h %q -p %s -d teknik_servis_demo\n' "$db_dir" "$port"
 else
@@ -82,6 +90,7 @@ else
     createdb "${db_args[@]}" --maintenance-db=postgres "$test_db"
     trap 'dropdb "${db_args[@]}" --maintenance-db=postgres "$test_db"' EXIT
     load_schema "$test_db"
+    apply_migrations "$test_db"
     psql "${psql_args[@]}" -q -o /dev/null -d "$test_db" -f "$repo_dir/tests/veritabani.sql"
     if [[ "$action" == test-tumu ]]; then
         cd -- "$repo_dir"

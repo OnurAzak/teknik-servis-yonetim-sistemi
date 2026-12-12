@@ -1,3 +1,4 @@
+{% from 'bildirimler.html' import bildirim, basarilar %}
 <!doctype html>
 <html lang="tr">
 <head>
@@ -11,11 +12,15 @@
   <p><a href="{{ url_for('anasayfa') }}">← Servis kayıtlarına dön</a></p>
   <h1>Yedek parça kataloğu ve stok</h1>
   <section aria-labelledby="katalog">
-    <h2 id="katalog">Parça listesi</h2>
-    {% for mesaj in get_flashed_messages(category_filter=['katalog']) %}
-      <p role="status">{{ mesaj }}</p>
-    {% endfor %}
-    {% if islem == 'stok_ekle' and hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
+    <h2 id="katalog">{{ 'Az stoklu parçalar' if az_stok else 'Parça listesi' }}</h2>
+    {% if az_stok %}
+      <p>Stoku {{ az_stok_esigi }} adet ve altında olan parçalar gösteriliyor.
+        <a href="{{ url_for('parca_katalogu', _anchor='katalog') }}">Tüm parçaları göster</a></p>
+    {% else %}
+      <p><a href="{{ url_for('parca_katalogu', stok='az', _anchor='katalog') }}">Az stoklu parçaları göster</a></p>
+    {% endif %}
+    {{ basarilar('katalog') }}
+    {% if islem == 'stok_ekle' %}{{ bildirim(hata, 'hata') }}{% endif %}
     {% if parcalar %}
       <div class="tablo">
         <table aria-label="Yedek parçalar">
@@ -34,7 +39,7 @@
                 <td>{{ parca.alis_fiyati | para }}</td><td>{{ parca.satis_fiyati | para }}</td>
                 <td>
                   {% if parca.stok_adedi < azami_stok %}
-                    <form method="post" action="{{ url_for('parca_katalogu', _anchor='katalog') }}">
+                    <form method="post" action="{{ url_for('parca_katalogu', stok='az' if az_stok else none, _anchor='katalog') }}">
                       <input type="hidden" name="csrf" value="{{ session.csrf }}">
                       <input type="hidden" name="islem" value="stok_ekle">
                       <input type="hidden" name="parca_id" value="{{ parca.parca_id }}">
@@ -45,7 +50,7 @@
                       <button aria-label="{{ parca.parca_adi }} için stok ekle">Stok ekle</button>
                     </form>
                   {% else %}
-                    Stok sınırına ulaşıldı.
+                    {{ bildirim('Stok sınırına ulaşıldı. Bu parçaya stok eklenemiyor.') }}
                   {% endif %}
                 </td>
               </tr>
@@ -54,13 +59,16 @@
         </table>
       </div>
     {% else %}
-      <p>Katalogda henüz parça yok.</p>
+      {{ bildirim('Az stoklu parça yok.' if az_stok else 'Katalogda henüz parça yok. Aşağıdan yeni parça kaydedebilirsin.') }}
     {% endif %}
   </section>
   <section aria-labelledby="yeni-parca">
     <h2 id="yeni-parca">Yeni parça</h2>
-    {% if islem == 'yeni_parca' and hata %}<p class="hata" role="alert">{{ hata }}</p>{% endif %}
-    <form method="post" action="{{ url_for('parca_katalogu', _anchor='yeni-parca') }}">
+    {% if islem == 'yeni_parca' %}{{ bildirim(hata, 'hata') }}{% endif %}
+    {% if eksikler %}
+      {{ bildirim('Parça kaydetmek için eksik bilgiler: ' ~ eksikler|join(', ') ~ '.') }}
+    {% else %}
+    <form method="post" action="{{ url_for('parca_katalogu', stok='az' if az_stok else none, _anchor='yeni-parca') }}">
       <input type="hidden" name="csrf" value="{{ session.csrf }}">
       <input type="hidden" name="islem" value="yeni_parca">
       <input type="hidden" name="parca_istegi" value="{{ parca_istegi }}">
@@ -89,6 +97,7 @@
       </div>
       <button>Parçayı kaydet</button>
     </form>
+    {% endif %}
   </section>
 </main>
 </body>
