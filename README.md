@@ -31,6 +31,8 @@ Tarayıcıda [http://127.0.0.1:8000](http://127.0.0.1:8000) adresini aç. Örnek
 
 Uygulama yalnızca yerel bilgisayardan erişilebilir. Kayıt işlemlerinden sonra ilgili bölümde onay görünür. İşlem yapılamadığında veya arama boş döndüğünde ekran nedeni ve uygun sonraki adımı gösterir.
 
+Aynı servis formu tekrar gönderilirse daha önce açılan kayıt gösterilir. Yeni bir servis kaydı açmak için yeni formu kullan.
+
 ### Yeni müşteri ve cihaz kaydı
 
 **Yeni servis kaydı** bölümündeki **Yeni müşteri veya cihaz kaydet** bağlantısını aç. Yeni müşteri kaydolduğunda cihaz formunda seçili gelir. Daha önce kaydedilen bir müşteri için doğrudan cihaz formunu kullanabilirsin. Model ve cihaz türü mevcut katalogdan seçilir.
@@ -78,6 +80,26 @@ Cihaz **Teslim Edildi** durumuna geçince servis detayında **Teslim fişini aç
 ### Tahsilat raporu
 
 Ana ekrandan **Tahsilat raporu** bağlantısını açıp başlangıç ve bitiş tarihini seç. İki tarih de aralığa dahildir. **Faturalanan tutar** aralıkta oluşturulan faturaları, **Tahsil edilen tutar** ise faturası başka bir tarihte kesilmiş olsa bile aralıkta alınan ödemeleri toplar. Ödemeler ayrıca türlerine göre gösterilir. Seçilen aralıkta fatura veya ödeme kaydı yoksa tarih alanlarının altında açıklama görünür. Sayfa ilk açıldığında bu ayın başından bugüne kadar olan veriler gelir.
+
+## Teslim provası
+
+Python ortamını kurduktan sonra proje klasöründe bir **Bash** terminali aç. Uygulama zaten çalışıyorsa önce `Ctrl+C` ile durdur. Aşağıdaki komutlar günlük verilerden ayrı bir prova veritabanı hazırlar, otomatik testleri çalıştırır ve uygulamayı başlatır.
+
+```bash
+prova_dizini="$(mktemp -d)" &&
+XDG_DATA_HOME="$prova_dizini" bash scripts/yerel-db.sh test-tumu &&
+XDG_DATA_HOME="$prova_dizini" bash scripts/yerel-db.sh baslat &&
+XDG_DATA_HOME="$prova_dizini" .venv/bin/python app.py
+```
+
+[Servis ekranını](http://127.0.0.1:8000/) aç ve şu adımları izle:
+
+1. Bir örnek müşteri ve garanti dışı **iPhone 14 Pro** kaydet. Cihaz için işçilik alanına `1000` yazarak servis aç; kaydın **Kabul Edildi** durumuyla başladığını kontrol et.
+2. Parça kataloğunda iPhone 14 Pro için **Prova Şarj Soketi** ekle: alış `200`, satış `350`, başlangıç stoku `0`. Ardından 3 adet stok gir. Servisi **Arıza Tespitte** durumuna al ve 1 parça ekle. Stok 3’ten 2’ye inmeli.
+3. Servisi **Onarıldı** durumuna getir ve faturayı oluştur. Toplam **1.350 TL** olmalı. Önce **500 TL nakit** kaydet; kalan **850 TL** varken teslim yapılamamalı. **850 TL kredi kartı** tahsilatıyla bakiye sıfırlanınca cihazı teslim et. **Teslim fişini aç → Yazdır** üzerinden önizlemeyi kontrol et. Tahsilat raporunda işlem gününü seç; o gün yalnızca prova işlemleri varsa **1 fatura**, **2 ödeme** ve **1.350 TL** tahsilat görünmeli.
+4. Aynı müşteriye farklı seri numarasıyla ikinci bir cihaz kaydet. Servisi **Arıza Tespitte** durumuna al, bir parça ekleyip geri kaldır ve stokun eski adedine döndüğünü kontrol et. Gerekçe yazarak **Onarılamadı** durumuna al. Kayıt aktif listeden çıkmalı; **Onarılamadı** filtresinde görünmeli ve fatura ya da teslim fişi açılmamalı.
+
+Prova bitince `Ctrl+C` ile uygulamayı durdur. Aynı Bash terminalinde `XDG_DATA_HOME="$prova_dizini" bash scripts/yerel-db.sh dur` komutu prova veritabanını kapatır.
 
 ## Başka bir PostgreSQL sunucusuna kurulum
 

@@ -1,8 +1,8 @@
 # Metinsel ilişkisel şema
 
-Bu şema [Teknik_Servis.sql](../Teknik_Servis.sql) ile aynı tablo ve sütun adlarını kullanır. Şekil için [Crow’s Foot ER diyagramı](er-diyagrami.svg).
+Bu şema [Teknik_Servis.sql](../Teknik_Servis.sql) ve sürümlü güncellemeler uygulandıktan sonraki tablo ve sütunları gösterir. Şekil için [Crow’s Foot ER diyagramı](er-diyagrami.svg).
 
-`Model`, `Personel` ve `ArizaKategori` için `aktif` alanı, sürümlü katalog güncellemesinde eklenir ve varsayılanı `true` değeridir.
+`Model`, `Personel` ve `ArizaKategori` için `aktif` alanı [katalog güncellemesinde](../migrations/002-katalog-yonetimi.sql) eklenir. Alan zorunludur; varsayılan değeri `true` olur.
 
 **PK:** birincil anahtar · **FK:** yabancı anahtar · **UQ:** benzersiz · **?**: NULL olabilir. Diğer alanlar zorunludur. `timestamp`, saat dilimi içermeyen PostgreSQL türüdür.
 
@@ -16,14 +16,14 @@ Bu şema [Teknik_Servis.sql](../Teknik_Servis.sql) ile aynı tablo ve sütun adl
 |---|---|
 | `Kisi` | `"Kisi_id"` varchar **PK**, `"AD"` varchar, `"Soyad"` varchar, `"Telefon"` varchar, `"E-mail"` varchar, `adres` varchar |
 | `Musteri` | `kisi_id` varchar **PK/FK**, `musteri_tipi` varchar, `vergi_no` varchar?, `kayit_tarihi` date |
-| `Personel` | `kisi_id` varchar **PK/FK**, `sicil_no` varchar, `maas` numeric(10,2), `"uzmanlık_alani"` varchar, `unvan` varchar |
+| `Personel` | `kisi_id` varchar **PK/FK**, `sicil_no` varchar, `maas` numeric(10,2), `"uzmanlık_alani"` varchar, `unvan` varchar, `aktif` boolean |
 
 **Cihaz kataloğu**
 
 | Tablo | Alanlar |
 |---|---|
 | `Marka` | `marka_id` varchar **PK**, `marka_adi` varchar? |
-| `Model` | `model_id` varchar **PK**, `marka_id` varchar **FK**, `model_adi` varchar |
+| `Model` | `model_id` varchar **PK**, `marka_id` varchar **FK**, `model_adi` varchar, `aktif` boolean |
 | `CihazTuru` | `tur_id` varchar **PK**, `tur_adi` varchar |
 | `Cihaz` | `cihaz_id` varchar **PK**, `musteri_id` varchar **FK**, `model_id` varchar **FK**, `tur_id` varchar **FK**, `seri_no` varchar, `garanti_durumu` varchar |
 
@@ -31,7 +31,7 @@ Bu şema [Teknik_Servis.sql](../Teknik_Servis.sql) ile aynı tablo ve sütun adl
 
 | Tablo | Alanlar |
 |---|---|
-| `ArizaKategori` | `kategori_id` varchar **PK**, `kategori_adi` varchar |
+| `ArizaKategori` | `kategori_id` varchar **PK**, `kategori_adi` varchar, `aktif` boolean |
 | `ServisDurumu` | `durum_adi` varchar, `durum_id` varchar **PK** |
 | `ServisKaydi` | `servis_id` varchar **PK**, `cihaz_id` varchar **FK**, `teknisyen_id` varchar **FK**, `kategori_id` varchar **FK**, `durum_id` varchar **FK**, `giris_tarihi` timestamp, `"iscilik_ücreti"` numeric(10,2), `ariza_aciklamasi` varchar |
 | `ServisIslemGeçmişi` | `"geçmiş_id"` varchar **PK**, `servis_id` varchar **FK**, `durum_id` varchar **FK**, `islem_tarihi` timestamp, `"açıklama"` varchar |

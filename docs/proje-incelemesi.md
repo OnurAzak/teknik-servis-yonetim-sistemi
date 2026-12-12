@@ -24,7 +24,7 @@
 |---|---|---|
 | 1 | Servis kapanışı ve veritabanı güncellemesi | Tamamlandı: İptal/Onarılamadı geçmişe yazılır, aktif listeden çıkar, faturalı kayıt korunur. İlk sürümlü SQL güncellemesi mevcut veriye uygulanabilir. |
 | 2 | Katalog yönetimi | Tamamlandı: model, teknisyen ve arıza kategorisi uygulamadan eklenebilir, düzenlenebilir ve pasife alınabilir. Pasif seçenekler yeni formlarda görünmez; geçmiş kayıtların bağlantıları korunur. Cihaz türü ve tedarikçi yönetimi ihtiyaç olursa eklenir. |
-| 3 | Teslim provası ve testler | Bir örnek cihazı baştan sona normal akışla, bir diğerini onarımsız kapanışla işlet. Fatura, stok, tahsilat, yazdırma ve mevcut veritabanından yükseltmeyi doğrula; kurulum talimatını başka bir makinede izle. |
+| 3 | Teslim provası ve testler | PostgreSQL 18.7 üzerinde SQL kontrolleri, 6 uygulama testi ve mevcut veritabanından yükseltme doğrulandı. Tarayıcıda teslim ve onarımsız kapanış ile A4 PDF önizlemesi denendi. Garuda’da son kontrol için [teslim provası](../README.md#teslim-provası) adımlarını izle. |
 | 4 | Paylaşımlı kullanım | İhtiyaç olursa başla: kullanıcı hesabı, işlem yetkileri ve işlem yapan kişinin kaydı. Faturalı servis iptali, para iadesi veya onarımsız cihaz için iade belgesi gerekiyorsa kuralları ayrı belirle. |
 
 Karşılaştırma için [auto-repair-saas](https://github.com/wangonya/auto-repair-saas#modules) iş öncesi teklif/onay ile araç, kişi ve personel yönetimini ayrı modüllerde ele alıyor. Bu ayrım, katalog yönetimi ve gerekirse müşteri onayı için fikir veriyor. [Bucks](https://github.com/nirnejak/store-management-app) da bir tamir dükkânı uygulaması; README kurulumu anlatıyor fakat özellikler hakkında ayrıntı vermiyor.
