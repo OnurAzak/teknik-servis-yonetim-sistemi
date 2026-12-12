@@ -11,6 +11,9 @@
 <main>
   <p><a href="{{ url_for('anasayfa', q=arama or none, filtre=filtre or none) }}">← Servis kayıtlarına dön</a></p>
   <h1>Servis {{ kayit.servis_id }}</h1>
+  {% for mesaj in get_flashed_messages(category_filter=['servis-tekrari']) %}
+    {{ bildirim(mesaj) }}
+  {% endfor %}
   <section aria-labelledby="detay">
     <h2 id="detay">Kayıt bilgileri</h2>
     <dl>

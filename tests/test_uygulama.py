@@ -67,6 +67,7 @@ class ServisAkisiTesti(unittest.TestCase):
         self.assertIn("Cihaz kaydedildi ve yeni servis formunda seçildi.", html)
         servis = self.gonder(
             "/", cihaz=cihaz_id, personel="K-03", kategori="KTG-01", ariza="Şarj olmuyor", iscilik="1000",
+            servis_istegi=self.form_istegi(html, "servis_istegi"),
         )
         servis_id = parse_qs(urlsplit(servis.location).query)["q"][0]
         detay = f"/servis/{servis_id}"
@@ -166,8 +167,34 @@ class ServisAkisiTesti(unittest.TestCase):
             with self.subTest(fiste=bilgi):
                 self.assertIn(bilgi, teslim_fisi)
 
+    def test_ayni_servis_formu_ikinci_kayit_acmaz(self):
+        alanlar = dict(cihaz="CHZ-01", personel="K-03", kategori="KTG-01", ariza=f"Çift gönderim {uuid4().hex}")
+        istek = self.form_istegi(self.sayfa("/"), "servis_istegi")
+        self.gonder("/", 400, **alanlar)
+        hatali = self.gonder("/", 400, servis_istegi=istek, iscilik="-1", **alanlar)
+        self.assertEqual(self.form_istegi(hatali.get_data(as_text=True), "servis_istegi"), istek)
+        ilk = self.gonder("/", servis_istegi=istek, **alanlar)
+        servis_id = parse_qs(urlsplit(ilk.location).query)["q"][0]
+        sonraki_form = self.form_istegi(self.sayfa(ilk.location), "servis_istegi")
+
+        tekrar = self.gonder("/", servis_istegi=istek, **alanlar)
+        self.assertEqual(urlsplit(tekrar.location).path, f"/servis/{servis_id}")
+        self.assertIn("Bu form daha önce kaydedildi.", self.sayfa(tekrar.location))
+        with baglan() as conn:
+            kayitlar = conn.execute(
+                'SELECT servis_id FROM public."ServisKaydi" WHERE ariza_aciklamasi = %s', (alanlar["ariza"],),
+            ).fetchall()
+            self.assertEqual(kayitlar, [{"servis_id": servis_id}])
+            gecmis = conn.execute(
+                'SELECT count(*) AS adet FROM public."ServisIslemGeçmişi" WHERE servis_id = %s', (servis_id,),
+            ).fetchone()
+            self.assertEqual(gecmis["adet"], 1)
+
+        yeni = self.gonder("/", servis_istegi=sonraki_form, **alanlar)
+        self.assertNotEqual(yeni.location, ilk.location)
+        self.assertIn("Servis kaydı açıldı.", self.sayfa(yeni.location))
+
     def test_onarimsiz_kapatilan_servisler_aktif_listede_yok(self):
-        self.sayfa("/")
         for durum, etiket, gerekli_tespit in (
             ("DRM-06", "İptal Edildi", False),
             ("DRM-07", "Onarılamadı", True),
@@ -175,6 +202,7 @@ class ServisAkisiTesti(unittest.TestCase):
             with self.subTest(durum=durum):
                 servis = self.gonder(
                     "/", cihaz="CHZ-01", personel="K-03", kategori="KTG-01", ariza="Onarımsız kapanış testi",
+                    servis_istegi=self.form_istegi(self.sayfa("/"), "servis_istegi"),
                 )
                 servis_id = parse_qs(urlsplit(servis.location).query)["q"][0]
                 detay = f"/servis/{servis_id}"
@@ -253,7 +281,8 @@ class ServisAkisiTesti(unittest.TestCase):
         cihaz = self.gonder("/kabul", **cihaz_bilgisi)
         cihaz_id = parse_qs(urlsplit(cihaz.location).query)["cihaz"][0]
         yeni_servis = dict(cihaz=cihaz_id, personel=personel, kategori=kategori, ariza="Test servisi")
-        sonuc = self.gonder("/", **yeni_servis)
+        kullanilan_istek = self.form_istegi(self.sayfa("/"), "servis_istegi")
+        sonuc = self.gonder("/", servis_istegi=kullanilan_istek, **yeni_servis)
         servis_id = parse_qs(urlsplit(sonuc.location).query)["q"][0]
 
         for tur, kimlik in kimlikler.items():
@@ -270,9 +299,14 @@ class ServisAkisiTesti(unittest.TestCase):
         self.assertNotIn(f'value="{personel}"', kayit_formu)
         self.assertNotIn(f'value="{kategori}"', kayit_formu)
         self.assertIn(f'value="{cihaz_id}"', kayit_formu)
-        self.assertIn("Pasif teknisyen", self.gonder("/", 409, **yeni_servis).get_data(as_text=True))
+        tekrar = self.gonder("/", servis_istegi=kullanilan_istek, **yeni_servis)
+        self.assertEqual(urlsplit(tekrar.location).path, f"/servis/{servis_id}")
+        yeni_istek = self.form_istegi(kayit_formu, "servis_istegi")
+        self.assertIn("Pasif teknisyen", self.gonder(
+            "/", 409, servis_istegi=yeni_istek, **yeni_servis,
+        ).get_data(as_text=True))
         self.assertIn("Pasif arıza kategorisi", self.gonder(
-            "/", 409, **{**yeni_servis, "personel": "K-03"},
+            "/", 409, servis_istegi=yeni_istek, **{**yeni_servis, "personel": "K-03"},
         ).get_data(as_text=True))
         detay = self.sayfa(f"/servis/{servis_id}")
         self.assertIn(f"{ad} Guncel Teknisyen", detay)
@@ -281,7 +315,7 @@ class ServisAkisiTesti(unittest.TestCase):
         for tur, kimlik in kimlikler.items():
             self.gonder(f"/katalog/{tur}", islem="etkinlestir", kayit_id=kimlik)
         self.assertIn(f'value="{model}"', self.sayfa("/kabul"))
-        self.gonder("/", **yeni_servis)
+        self.gonder("/", servis_istegi=yeni_istek, **yeni_servis)
 
     def test_raporda_fatura_ve_odeme_tarihleri(self):
         kimlik = uuid4().hex

@@ -300,29 +300,42 @@ def servis_filtresi():
     return filtre if filtre in ("aktif", "tahsilat", *FORM_GECISLERI, *KAPALI_DURUMLAR) else ""
 
 
+def mevcut_servise_don(servis_id):
+    flash("Bu form daha önce kaydedildi. Mevcut servis kaydı açıldı.", "servis-tekrari")
+    return redirect(url_for("servis_detayi", servis_id=servis_id, q=servis_id), code=303)
+
+
 @app.route("/", methods=["GET", "POST"])
 def anasayfa():
     arama = request.args.get("q", "").replace("\0", "").strip()[:120]
     filtre = servis_filtresi()
     form = {"cihaz": request.args.get("cihaz", "")[:120]}
+    servis_istegi = ""
     hata = None
     durum = 200
 
     if request.method == "POST":
         form = request.form
+        servis_istegi = form.get("servis_istegi", "")
         aciklama = form.get("ariza", "").strip()
         iscilik = form.get("iscilik", "").strip().replace(",", ".") or "0"
         secimler = [form.get(ad, "").strip() for ad in ("cihaz", "personel", "kategori")]
-        if not 1 <= len(aciklama) <= 500:
+        if not re.fullmatch(r"[0-9a-f]{32}", servis_istegi):
+            hata = "Servis formunun geçerliliği sona erdi. Bilgileri kontrol edip tekrar gönder."
+        elif not 1 <= len(aciklama) <= 500:
             hata = "Arıza açıklaması 1–500 karakter olmalı."
         elif any(not 1 <= len(secim) <= 120 for secim in secimler):
             hata = "Cihaz, teknisyen ve arıza kategorisi seç."
         elif not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?", iscilik):
             hata = "İşçilik tutarı 0 ile 99.999.999,99 TL arasında olmalı; en fazla iki ondalık basamak yaz."
         else:
-            servis_id = f"SRV-{uuid4().hex[:12].upper()}"
+            servis_id = f"SRV-{servis_istegi.upper()}"
             try:
                 with baglan() as conn:
+                    if conn.execute(
+                        'SELECT 1 FROM public."ServisKaydi" WHERE servis_id = %s', (servis_id,),
+                    ).fetchone():
+                        return mevcut_servise_don(servis_id)
                     conn.execute(
                         'CALL public."sp_YeniServisKaydiAc"(%s, %s, %s, %s, %s, %s, %s)',
                         (
@@ -330,6 +343,10 @@ def anasayfa():
                             aciklama, Decimal(iscilik),
                         ),
                     )
+            except psycopg.errors.UniqueViolation as exc:
+                if exc.diag.constraint_name != "ServisKaydi_pkey":
+                    raise
+                return mevcut_servise_don(servis_id)
             except psycopg.errors.ForeignKeyViolation:
                 hata = "Seçilen cihaz, teknisyen veya kategori bulunamadı. Seçimleri yenile."
             except psycopg.errors.RaiseException as exc:
@@ -369,6 +386,7 @@ def anasayfa():
             ("kategori", "Arıza kategorisi", kategoriler),
         ),
         form=form, hata=hata,
+        servis_istegi=servis_istegi if re.fullmatch(r"[0-9a-f]{32}", servis_istegi) else uuid4().hex,
     ), durum
 
 
